@@ -6,6 +6,8 @@ import { tansParams, blobValidate } from '@/utils/ruoyi'
 import cache from '@/plugins/cache'
 import { saveAs } from 'file-saver'
 import useUserStore from '@/store/modules/user'
+// 本地 Mock 适配器（仅开发预览用，通过 VITE_APP_MOCK 开关控制）
+import { createMockAdapter } from '@/mock'
 
 let downloadLoadingInstance;
 // 是否显示重新登录
@@ -19,6 +21,14 @@ const service = axios.create({
   // 超时
   timeout: 10000
 })
+
+// 本地 Mock：后端未启动时拦截请求返回模拟数据，便于预览界面
+// 通过 .env 中 VITE_APP_MOCK = 'true' 开启，关闭后恢复真实后端调用
+const mockEnabled = import.meta.env.VITE_APP_MOCK === 'true'
+if (mockEnabled) {
+  service.defaults.adapter = createMockAdapter(service.defaults.adapter)
+  console.info('%c[法治评价 Mock] 已开启本地 Mock，所有接口返回模拟数据（后端未连接）。', 'color:#e6a23c')
+}
 
 // request拦截器
 service.interceptors.request.use(config => {

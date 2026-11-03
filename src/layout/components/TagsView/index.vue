@@ -245,9 +245,9 @@ function handleScroll() {
 .tags-view-container {
   height: 34px;
   width: 100%;
-  background: #fff;
-  border-bottom: 1px solid #d8dce5;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.12), 0 0 3px 0 rgba(0, 0, 0, 0.04);
+    background: #fffefa;
+    border-bottom: 1px solid #e8ede9;
+    box-shadow: 0 2px 8px rgba(28, 58, 53, 0.025);
   .tags-view-wrapper {
     .tags-view-item {
       display: inline-block;
@@ -255,9 +255,9 @@ function handleScroll() {
       cursor: pointer;
       height: 26px;
       line-height: 26px;
-      border: 1px solid #d8dce5;
-      color: #495060;
-      background: #fff;
+        border: 1px solid #dfe6e2;
+        color: #5b6863;
+        background: #fbfcfa;
       padding: 0 8px;
       font-size: 12px;
       margin-left: 5px;
@@ -269,9 +269,9 @@ function handleScroll() {
         margin-right: 15px;
       }
       &.active {
-        background-color: #42b983;
+          background-color: #426f8f;
         color: #fff;
-        border-color: #42b983;
+          border-color: #426f8f;
         &::before {
           content: "";
           background: #fff;

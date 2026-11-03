@@ -6,13 +6,33 @@
 @import './btn.scss';
 @import './ruoyi.scss';
 
+:root {
+  --el-color-primary: #426f8f;
+  --el-color-primary-light-3: #7b9eb5;
+  --el-color-primary-light-5: #a3bac9;
+  --el-color-primary-light-7: #cad8e1;
+  --el-color-primary-light-8: #dbe5eb;
+  --el-color-primary-light-9: #eef3f6;
+  --el-color-primary-dark-2: #355a75;
+  --el-color-success: #4c8a6d;
+  --el-color-warning: #b78b57;
+  --el-color-danger: #b65f5b;
+  --el-color-info: #7d8a93;
+  --el-bg-color-page: #f5f7f8;
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+  --el-text-color-primary: #2e3e47;
+  --el-text-color-regular: #5e6c75;
+}
+
 body {
   height: 100%;
   margin: 0;
   -moz-osx-font-smoothing: grayscale;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  font-family: Helvetica Neue, Helvetica, PingFang SC, Hiragino Sans GB, Microsoft YaHei, Arial, sans-serif;
+  font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  background: #f5f7f8;
 }
 
 label {

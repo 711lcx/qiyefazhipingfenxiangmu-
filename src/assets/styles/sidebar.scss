@@ -24,8 +24,8 @@
     left: 0;
     z-index: 1001;
     overflow: hidden;
-    -webkit-box-shadow: 2px 0 6px rgba(0,21,41,.35);
-    box-shadow: 2px 0 6px rgba(0,21,41,.35);
+    -webkit-box-shadow: 2px 0 14px rgba(45, 62, 76, 0.07);
+    box-shadow: 2px 0 14px rgba(45, 62, 76, 0.07);
 
     // reset element-ui css
     .horizontal-collapse-transition {
@@ -76,6 +76,10 @@
       white-space: nowrap !important;
     }
 
+    .el-menu-item {
+      position: relative;
+    }
+
     .el-menu-item .el-menu-tooltip__trigger {
       display: inline-block !important;
     }
@@ -84,8 +88,55 @@
     .sub-menu-title-noDropdown,
     .el-sub-menu__title {
       &:hover {
-        background-color: rgba(0, 0, 0, 0.06) !important;
+        background-color: rgba(255, 255, 255, 0.055) !important;
       }
+    }
+
+    & .theme-dark .el-menu-item.is-active {
+      color: #ffe0a8 !important;
+      background: rgba(226, 177, 104, 0.16) !important;
+
+      &::before {
+        content: "";
+        position: absolute;
+        top: 12px;
+        bottom: 12px;
+        left: 0;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: #d7a45e;
+      }
+
+      .svg-icon {
+        color: #ffe0a8;
+      }
+    }
+
+    & .theme-light .el-menu-item.is-active {
+      color: #315f7e !important;
+      background: #e1eaf0 !important;
+      font-weight: 600;
+
+      &::before {
+        content: "";
+        position: absolute;
+        top: 12px;
+        bottom: 12px;
+        left: 0;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: #b78b57;
+      }
+
+      .svg-icon {
+        color: #315f7e;
+      }
+    }
+
+    & .theme-light .sub-menu-title-noDropdown:hover,
+    & .theme-light .el-sub-menu__title:hover,
+    & .theme-light .el-sub-menu .el-menu-item:hover {
+      background: rgba(66, 111, 143, 0.075) !important;
     }
 
     & .theme-dark .is-active > .el-sub-menu__title {
@@ -97,7 +148,7 @@
       min-width: $base-sidebar-width !important;
 
       &:hover {
-        background-color: rgba(0, 0, 0, 0.06) !important;
+        background-color: rgba(255, 255, 255, 0.055) !important;
       }
     }
 

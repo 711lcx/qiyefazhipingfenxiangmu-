@@ -36,7 +36,20 @@ const appStore = useAppStore()
 const settingsStore = useSettingsStore()
 const permissionStore = usePermissionStore()
 
-const sidebarRouters =  computed(() => permissionStore.sidebarRouters);
+const sidebarRouters = computed(() => {
+  return permissionStore.sidebarRouters.flatMap(route => {
+    const shouldFlatten = route.meta?.flatten || route.path === '/evaluation';
+    if (!shouldFlatten || !Array.isArray(route.children) || route.children.length === 0) {
+      return [route];
+    }
+    return route.children
+      .filter(child => !child.hidden)
+      .map(child => ({
+        ...child,
+        path: `${route.path.replace(/\/$/, '')}/${String(child.path).replace(/^\//, '')}`
+      }));
+  });
+});
 const showLogo = computed(() => settingsStore.sidebarLogo);
 const sideTheme = computed(() => settingsStore.sideTheme);
 const theme = computed(() => settingsStore.theme);

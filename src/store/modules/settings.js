@@ -4,13 +4,17 @@ import { useDynamicTitle } from '@/utils/dynamicTitle'
 const { sideTheme, showSettings, topNav, tagsView, fixedHeader, sidebarLogo, dynamicTitle } = defaultSettings
 
 const storageSetting = JSON.parse(localStorage.getItem('layout-setting')) || ''
+const storedTheme = storageSetting.theme
+const legacyThemes = ['#409EFF', '#2F6F68', '#3F857C']
+const normalizedTheme = String(storedTheme).toUpperCase()
+const defaultTheme = storedTheme && !legacyThemes.includes(normalizedTheme) ? storedTheme : '#426f8f'
 
 const useSettingsStore = defineStore(
   'settings',
   {
     state: () => ({
       title: '',
-      theme: storageSetting.theme || '#409EFF',
+      theme: defaultTheme,
       sideTheme: storageSetting.sideTheme || sideTheme,
       showSettings: showSettings,
       topNav: storageSetting.topNav === undefined ? topNav : storageSetting.topNav,
