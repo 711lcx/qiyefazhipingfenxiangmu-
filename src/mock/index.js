@@ -3,12 +3,24 @@
  * 在后端未启动时，拦截 axios 请求并返回模拟数据，便于预览前端界面。
  * 通过环境变量 VITE_APP_MOCK = 'true' 开启，关闭后不影响真实后端调用。
  */
-import { users, roles, menus, depts, dictTypes, dictData, evaluationRecords, deptTree, menuTree, dictMap } from './mock-data'
+import { users, roles, evaluationRecords, deptTree, menuTree, dictMap } from './mock-data'
+import { buildMockAnalysisData } from '../views/evaluation/analysis/mock-analysis-data'
 
 // 解析出干净的 url（去掉查询参数）
 function cleanUrl(config) {
   let url = config.url || ''
   return url.split('?')[0]
+}
+
+function queryParams(config) {
+  const params = { ...(config.params || {}) }
+  const query = String(config.url || '').split('?')[1]
+  if (query) {
+    new URLSearchParams(query).forEach((value, key) => {
+      params[key] = value
+    })
+  }
+  return params
 }
 
 function requestBody(config) {
@@ -33,15 +45,16 @@ const rules = [
   // 系统管理 - 列表
   { m: 'get', test: u => u === '/system/user/list', handle: () => ({ code: 200, rows: users, total: users.length }) },
   { m: 'get', test: u => u === '/system/role/list', handle: () => ({ code: 200, rows: roles, total: roles.length }) },
-  { m: 'get', test: u => u === '/system/menu/list', handle: () => ({ code: 200, rows: menus, total: menus.length }) },
-  { m: 'get', test: u => u === '/system/dept/list', handle: () => ({ code: 200, rows: depts, total: depts.length }) },
-  { m: 'get', test: u => u === '/system/dict/type/list', handle: () => ({ code: 200, rows: dictTypes, total: dictTypes.length }) },
-  { m: 'get', test: u => u === '/system/dict/data/list', handle: () => ({ code: 200, rows: dictData, total: dictData.length }) },
   { m: 'get', test: u => u === '/evaluation/record/list', handle: (u, config) => {
-    const { companyName, status } = config.params || {}
+    const { companyName, status } = queryParams(config)
     const rows = evaluationRecords.filter(record => (!companyName || record.companyName.includes(companyName)) && (status === undefined || status === '' || record.status === status))
     return { code: 200, rows, total: rows.length }
   } },
+  { m: 'get', test: u => u === '/evaluation/analysis/detail', handle: (u, config) => ({
+    code: 200,
+    msg: '操作成功',
+    data: buildMockAnalysisData(queryParams(config))
+  }) },
   { m: 'get', test: u => u.startsWith('/evaluation/record/'), handle: u => ({ code: 200, data: evaluationRecords.find(record => record.recordId === Number(u.split('/').pop())) }) },
   { m: 'post', test: u => u === '/evaluation/record', handle: (u, config) => {
     const record = requestBody(config)
@@ -111,10 +124,7 @@ function routers() {
       meta: { title: '系统管理', icon: 'system' },
       children: [
         { path: 'user', name: 'User', component: 'system/user/index', meta: { title: '用户管理', icon: 'user', noCache: false } },
-        { path: 'role', name: 'Role', component: 'system/role/index', meta: { title: '角色管理', icon: 'peoples', noCache: false } },
-        { path: 'menu', name: 'Menu', component: 'system/menu/index', meta: { title: '菜单管理', icon: 'tree-table', noCache: false } },
-        { path: 'dept', name: 'Dept', component: 'system/dept/index', meta: { title: '部门管理', icon: 'tree', noCache: false } },
-        { path: 'dict', name: 'Dict', component: 'system/dict/index', meta: { title: '字典管理', icon: 'dict', noCache: false } }
+        { path: 'role', name: 'Role', component: 'system/role/index', meta: { title: '角色管理', icon: 'peoples', noCache: false } }
       ]
     }
   ]

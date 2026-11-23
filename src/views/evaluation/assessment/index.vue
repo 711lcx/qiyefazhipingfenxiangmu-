@@ -7,30 +7,88 @@
         <el-form-item label="所属行业" prop="industry"><el-select v-model="form.industry" placeholder="请选择行业" style="width: 200px" @change="loadIndicators"><el-option v-for="industry in industries" :key="industry.value" :label="industry.label" :value="industry.value" /></el-select></el-form-item>
         <el-form-item label="评价日期"><el-date-picker v-model="form.evaluationDate" type="date" value-format="YYYY-MM-DD" style="width: 180px" /></el-form-item>
       </el-form>
-      <el-alert title="初版说明：每个行业预置 9 个一级指标及示范三级指标。评分范围为 0 至 100，系统按三级到一级逐层加权计算。" type="info" :closable="false" show-icon />
+      <el-alert title="指标体系与权重依据《企业社会责任法治评价实施指南》配置。三级指标按 0 至 100 分录入，系统按权重逐级汇总。" type="info" :closable="false" show-icon />
     </el-card>
 
     <el-empty v-if="!form.industry" description="请先选择所属行业，加载对应指标体系" />
     <template v-else>
-      <el-row :gutter="16" class="mb16">
-        <el-col v-for="summary in primaryScores" :key="summary.id" :xs="24" :sm="12" :md="8">
-          <el-card shadow="hover" class="score-card"><div class="score-name">{{ summary.name }}</div><div class="score-value">{{ summary.score.toFixed(2) }} <small>/ 100</small></div><div class="score-weight">一级权重 {{ percent(summary.weight) }}</div></el-card>
+      <el-row :gutter="16" class="mb16 primary-grid">
+        <el-col v-for="primary in primarySections" :key="primary.id" :xs="24" :sm="12" :md="8">
+          <el-card
+            shadow="never"
+            class="score-card"
+            role="button"
+            tabindex="0"
+            :aria-label="`跳转到${primary.name}评分区域`"
+            @click="scrollToPrimary(primary.id)"
+            @keydown.enter.prevent="scrollToPrimary(primary.id)"
+            @keydown.space.prevent="scrollToPrimary(primary.id)"
+          >
+            <div class="score-card-head">
+              <span class="score-index">{{ formatIndex(primary.index) }}</span>
+              <span class="score-name">{{ primary.name }}</span>
+              <span class="score-weight">{{ percent(primary.weight) }}</span>
+            </div>
+            <div class="score-row"><strong>{{ primary.score.toFixed(2) }}</strong><small>/ 100</small></div>
+            <el-progress :percentage="Math.min(primary.score, 100)" :show-text="false" :stroke-width="5" color="#426f8f" />
+            <div class="score-foot"><span>一级指标得分</span><span>{{ primary.rows.length }} 项三级指标</span></div>
+          </el-card>
         </el-col>
       </el-row>
 
-      <el-card shadow="never">
-        <template #header><div class="card-header"><span>三级指标评分</span><span>总分 {{ result.total.toFixed(2) }} / 100，评级：<el-tag :type="result.tagType">{{ result.grade }}</el-tag></span></div></template>
-        <el-collapse v-model="openPanels">
-          <el-collapse-item v-for="primary in indicatorTree" :key="primary.id" :name="primary.id">
-            <template #title><strong>{{ primary.name }}</strong><span class="title-meta">一级权重 {{ percent(primary.weight) }}，当前得分 {{ scorePrimary(primary).toFixed(2) }}</span></template>
-            <el-table :data="flattenLeaves(primary)" border>
-              <el-table-column label="二级指标" prop="secondaryName" min-width="150" />
-              <el-table-column label="三级指标" prop="name" min-width="240" />
-              <el-table-column label="三级权重" width="120" align="center"><template #default="scope">{{ percent(scope.row.weight) }}</template></el-table-column>
-              <el-table-column label="单项得分" width="180" align="center"><template #default="scope"><el-input-number v-model="scores[scope.row.id]" :min="0" :max="100" :precision="1" controls-position="right" /></template></el-table-column>
-            </el-table>
-          </el-collapse-item>
-        </el-collapse>
+      <el-card shadow="never" class="scoring-card">
+        <template #header>
+          <div class="card-header">
+            <div>
+              <h2>评分明细</h2>
+              <p>一级指标独立展示，二级指标按所属关系合并</p>
+            </div>
+            <span class="total-summary">总分 {{ result.total.toFixed(2) }} / 100，评级：<el-tag :type="result.tagType">{{ result.grade }}</el-tag></span>
+          </div>
+        </template>
+        <section v-for="primary in primarySections" :id="`primary-section-${primary.id}`" :key="primary.id" class="primary-section">
+          <header class="primary-section-header">
+            <div class="section-title">
+              <span class="section-index">{{ formatIndex(primary.index) }}</span>
+              <div>
+                <h3>{{ primary.name }}</h3>
+                <p>一级权重 {{ percent(primary.weight) }} · {{ primary.children.length }} 个二级指标</p>
+              </div>
+            </div>
+            <div class="section-score"><strong>{{ primary.score.toFixed(2) }}</strong><span>当前得分</span></div>
+          </header>
+          <el-table :data="primary.rows" border :span-method="mergeSecondaryRows">
+            <el-table-column label="二级指标" width="220">
+              <template #default="scope">
+                <div class="secondary-cell">
+                  <strong>{{ scope.row.secondaryName }}</strong>
+                  <span>权重 {{ percent(scope.row.secondaryWeight) }} · 小计 {{ scope.row.secondaryScore.toFixed(2) }} 分</span>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="三级指标" prop="name" min-width="260" />
+            <el-table-column label="三级权重" width="120" align="center"><template #default="scope">{{ percent(scope.row.weight) }}</template></el-table-column>
+            <el-table-column label="单项得分（0–100）" width="200" align="center">
+              <template #default="scope">
+                <div class="score-input-wrap" :data-score-id="scope.row.id">
+                  <el-input
+                    v-model="scoreInputs[scope.row.id]"
+                    class="score-input"
+                    :class="{ 'is-invalid': scoreErrors[scope.row.id] }"
+                    maxlength="6"
+                    inputmode="decimal"
+                    placeholder="请输入得分"
+                    @input="handleScoreInput(scope.row)"
+                    @blur="handleScoreBlur(scope.row)"
+                  >
+                    <template #append>/ 100</template>
+                  </el-input>
+                  <div v-if="scoreErrors[scope.row.id]" class="score-error">{{ scoreErrors[scope.row.id] }}</div>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </section>
       </el-card>
 
       <el-card shadow="never" class="result-card">
@@ -56,74 +114,309 @@ const { proxy } = getCurrentInstance()
 const form = reactive({ companyName: '', industry: '', evaluationDate: new Date().toISOString().slice(0, 10) })
 const rules = { companyName: [{ required: true, message: '请输入企业名称', trigger: 'blur' }], industry: [{ required: true, message: '请选择所属行业', trigger: 'change' }] }
 const indicatorTree = ref([])
-const scores = reactive({})
-const openPanels = ref([])
+const scoreInputs = reactive({})
+const scoreErrors = reactive({})
+const SCORE_PATTERN = /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/
 const currentIndustryName = computed(() => industries.find(item => item.value === form.industry)?.label || '未选择')
 
 function loadIndicators() {
   indicatorTree.value = getIndustryIndicators(form.industry)
-  Object.keys(scores).forEach(key => delete scores[key])
-  indicatorTree.value.forEach(primary => primary.children.forEach(secondary => secondary.children.forEach(leaf => { scores[leaf.id] = 0 })))
-  openPanels.value = indicatorTree.value.map(item => item.id)
+  Object.keys(scoreInputs).forEach(key => delete scoreInputs[key])
+  Object.keys(scoreErrors).forEach(key => delete scoreErrors[key])
+  indicatorTree.value.forEach(primary => primary.children.forEach(secondary => secondary.children.forEach(leaf => {
+    scoreInputs[leaf.id] = '0'
+  })))
 }
 
-function flattenLeaves(primary) {
-  return primary.children.flatMap(secondary => secondary.children.map(leaf => ({ ...leaf, secondaryName: secondary.name })))
+function buildPrimaryRows(primary) {
+  return primary.children.flatMap(secondary => {
+    const secondaryScore = scoreSecondary(secondary)
+    return secondary.children.map((leaf, index) => ({
+      ...leaf,
+      secondaryName: secondary.name,
+      secondaryWeight: secondary.weight,
+      secondaryScore,
+      secondaryIndex: index + 1,
+      secondaryRowSpan: index === 0 ? secondary.children.length : 0
+    }))
+  })
+}
+
+function numericScore(itemId) {
+  const value = String(scoreInputs[itemId] ?? '')
+  return SCORE_PATTERN.test(value) ? Number(value) : 0
 }
 
 function scoreSecondary(secondary) {
-  return secondary.children.reduce((total, leaf) => total + Number(scores[leaf.id] || 0) * leaf.weight, 0)
+  return secondary.children.reduce((total, leaf) => total + numericScore(leaf.id) * leaf.relativeWeight, 0)
 }
 
 function scorePrimary(primary) {
-  return primary.children.reduce((total, secondary) => total + scoreSecondary(secondary) * secondary.weight, 0)
+  return primary.children.reduce((total, secondary) => total + scoreSecondary(secondary) * secondary.relativeWeight, 0)
 }
 
-const primaryScores = computed(() => indicatorTree.value.map(primary => ({ ...primary, score: scorePrimary(primary) })))
+function setScoreError(row, message) {
+  if (message) {
+    scoreErrors[row.id] = message
+  } else {
+    delete scoreErrors[row.id]
+  }
+}
+
+function handleScoreInput(row) {
+  const raw = String(scoreInputs[row.id] ?? '').trim()
+  if (!raw) {
+    setScoreError(row, '')
+    return
+  }
+  if (!/^\d{0,3}(?:\.\d{0,2})?$/.test(raw)) {
+    setScoreError(row, '仅支持 0–100 的数字，最多两位小数')
+    return
+  }
+  setScoreError(row, Number(raw) > 100 ? '得分不能超过 100' : '')
+}
+
+function validateScore(row) {
+  const raw = String(scoreInputs[row.id] ?? '').trim()
+  if (!raw) {
+    setScoreError(row, '请输入 0–100 之间的得分')
+    return false
+  }
+  if (!SCORE_PATTERN.test(raw)) {
+    const value = Number(raw)
+    setScoreError(row, value > 100 ? '得分不能超过 100' : value < 0 ? '得分不能小于 0' : '请输入 0–100 的数字，最多两位小数')
+    return false
+  }
+  setScoreError(row, '')
+  return true
+}
+
+function handleScoreBlur(row) {
+  validateScore(row)
+}
+
+function validateAllScores() {
+  const rows = primarySections.value.flatMap(primary => primary.rows)
+  const invalidRow = rows.find(row => !validateScore(row))
+  if (!invalidRow) return true
+  proxy.$modal.msgError('请先修正得分输入后再继续')
+  document.querySelector(`[data-score-id="${invalidRow.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  return false
+}
+
+const primarySections = computed(() => indicatorTree.value.map((primary, index) => ({
+  ...primary,
+  index: index + 1,
+  score: scorePrimary(primary),
+  rows: buildPrimaryRows(primary)
+})))
 const result = computed(() => {
-  const total = primaryScores.value.reduce((sum, primary) => sum + primary.score * primary.weight, 0)
+  const total = primarySections.value.reduce((sum, primary) => sum + primary.score * primary.weight, 0)
   if (total >= 90) return { total, grade: '优秀', conclusion: '企业社会责任法治评价表现优秀，建议持续保持并总结经验。', tagType: 'success' }
-  if (total >= 75) return { total, grade: '达标', conclusion: '企业社会责任法治评价达到要求，建议针对较低维度持续改进。', tagType: 'primary' }
+  if (total >= 80) return { total, grade: '达标', conclusion: '企业社会责任法治评价达到要求，建议针对较低维度持续改进。', tagType: 'primary' }
   if (total >= 60) return { total, grade: '基本达标', conclusion: '企业社会责任法治评价基本达标，建议制定专项提升计划。', tagType: 'warning' }
   return { total, grade: '不达标', conclusion: '企业社会责任法治评价未达标，建议尽快开展问题整改。', tagType: 'danger' }
 })
 
 function percent(value) { return `${(value * 100).toFixed(0)}%` }
+function formatIndex(value) { return String(value).padStart(2, '0') }
+function scrollToPrimary(primaryId) {
+  document.getElementById(`primary-section-${primaryId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+function mergeSecondaryRows({ row, columnIndex }) {
+  if (columnIndex !== 0) return
+  return { rowspan: row.secondaryRowSpan, colspan: row.secondaryRowSpan ? 1 : 0 }
+}
 
 function saveResult() {
   proxy.$refs.assessmentRef.validate(valid => {
     if (!valid) return
+    if (!validateAllScores()) return
     addEvaluationRecord({ companyName: form.companyName, evaluationType: '企业社会责任法治评价', evaluationPeriod: form.evaluationDate.slice(0, 4) + '年度', evaluationDate: form.evaluationDate, score: Number(result.value.total.toFixed(2)), grade: result.value.grade, status: '1', remark: result.value.conclusion }).then(() => proxy.$modal.msgSuccess('评价结果已保存'))
   })
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[char]))
+}
+
+function scoreTone(value) {
+  if (value >= 90) return 'excellent'
+  if (value >= 80) return 'qualified'
+  if (value >= 60) return 'basic'
+  return 'poor'
 }
 
 function exportReport() {
   proxy.$refs.assessmentRef.validate(valid => {
     if (!valid) return
-    const details = primaryScores.value.map(item => `<tr><td>${item.name}</td><td>${percent(item.weight)}</td><td>${item.score.toFixed(2)}</td></tr>`).join('')
-    const content = `<!doctype html><html><head><meta charset="utf-8"><title>企业社会责任法治评价报告</title><style>body{font-family:SimSun,serif;padding:36px;color:#222}h1{text-align:center}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #999;padding:8px;text-align:left}th{background:#f2f2f2}</style></head><body><h1>企业社会责任法治评价报告</h1><p>企业名称：${form.companyName}</p><p>所属行业：${currentIndustryName.value}</p><p>评价日期：${form.evaluationDate}</p><p>企业综合总分：${result.value.total.toFixed(2)}</p><p>最终达标等级：${result.value.grade}</p><p>评价结论：${result.value.conclusion}</p><table><thead><tr><th>一级指标</th><th>权重</th><th>得分</th></tr></thead><tbody>${details}</tbody></table></body></html>`
-    const url = URL.createObjectURL(new Blob([content], { type: 'application/msword;charset=utf-8' }))
+    if (!validateAllScores()) return
+    const detailRows = primarySections.value.flatMap(primary => primary.rows.map((row, index) => {
+      const primaryCell = index === 0
+        ? `<td class="primary-group" rowspan="${primary.rows.length}"><div class="group-name">${escapeHtml(primary.name)}</div><div class="group-score">${primary.score.toFixed(2)} 分</div></td>`
+        : ''
+      const secondaryCell = row.secondaryRowSpan > 0
+        ? `<td class="secondary-group" rowspan="${row.secondaryRowSpan}"><div class="group-name">${escapeHtml(row.secondaryName)}</div><div class="group-score">${row.secondaryScore.toFixed(2)} 分</div></td>`
+        : ''
+      const score = numericScore(row.id)
+      return `<tr>${primaryCell}${secondaryCell}<td class="sequence">${row.secondaryIndex}</td><td class="indicator">${escapeHtml(row.name)}</td><td class="score ${scoreTone(score)}">${score.toFixed(2)}</td></tr>`
+    })).join('')
+    const content = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>企业社会责任法治评价报告</title><style>
+      @page { size: A4 landscape; margin: 14mm 13mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #26363f; font-family: "Microsoft YaHei", "PingFang SC", SimSun, serif; font-size: 12px; line-height: 1.65; }
+      h1 { margin: 0; color: #23343d; font-size: 24px; text-align: center; }
+      .subtitle { margin: 6px 0 22px; color: #74828a; font-size: 12px; text-align: center; }
+      .summary { width: 100%; margin-bottom: 14px; border-collapse: collapse; }
+      .summary td { width: 25%; padding: 10px 12px; border: 1px solid #dce4e8; background: #f8fafb; vertical-align: middle; }
+      .summary span { display: block; margin-bottom: 3px; color: #829098; font-size: 10px; }
+      .summary strong { color: #26363f; font-size: 13px; font-weight: 600; }
+      .overview { margin-bottom: 10px; padding: 12px 14px; border-left: 4px solid #426f8f; background: #f3f7f9; }
+      .overview b { color: #426f8f; font-size: 18px; }
+      .overview .grade { margin-left: 18px; color: #26363f; font-weight: 600; }
+      .conclusion { margin: 0 0 18px; color: #53636b; }
+      .report-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      .report-table thead { display: table-header-group; }
+      .report-table tr { page-break-inside: avoid; }
+      .report-table th { padding: 9px 8px; border: 1px solid #cbd8df; background: #426f8f; color: #fff; font-size: 11px; font-weight: 600; text-align: center; }
+      .report-table td { padding: 7px 9px; border: 1px solid #d9e1e5; vertical-align: middle; }
+      .primary-group { background: #edf3f6; text-align: center; }
+      .secondary-group { background: #f7fafb; text-align: center; }
+      .group-name { color: #2e3e47; font-size: 12px; font-weight: 600; }
+      .group-score { margin-top: 4px; color: #829098; font-size: 10px; }
+      .sequence { width: 6%; color: #7d8a93; text-align: center; }
+      .indicator { color: #33454e; text-align: left; }
+      .score { width: 13%; font-size: 12px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+      .score.excellent { color: #34775a; }
+      .score.qualified { color: #426f8f; }
+      .score.basic { color: #a4773d; }
+      .score.poor { color: #b04f4f; }
+      .report-footer { margin-top: 12px; color: #96a1a7; font-size: 9px; text-align: right; }
+    </style></head><body>
+      <h1>企业社会责任法治评价报告</h1>
+      <div class="subtitle">“双碳”目标下企业社会责任的法治评价</div>
+      <table class="summary"><tr>
+        <td><span>企业名称</span><strong>${escapeHtml(form.companyName)}</strong></td>
+        <td><span>所属行业</span><strong>${escapeHtml(currentIndustryName.value)}</strong></td>
+        <td><span>评价日期</span><strong>${escapeHtml(form.evaluationDate)}</strong></td>
+        <td><span>评价等级</span><strong>${escapeHtml(result.value.grade)}</strong></td>
+      </tr></table>
+      <div class="overview">综合得分 <b>${result.value.total.toFixed(2)}</b> / 100<span class="grade">最终等级：${escapeHtml(result.value.grade)}</span></div>
+      <p class="conclusion"><strong>评价结论：</strong>${escapeHtml(result.value.conclusion)}</p>
+      <table class="report-table">
+        <colgroup><col style="width:14%"><col style="width:18%"><col style="width:6%"><col style="width:49%"><col style="width:13%"></colgroup>
+        <thead><tr><th>一级指标</th><th>二级指标</th><th>序号</th><th>三级指标</th><th>得分</th></tr></thead>
+        <tbody>${detailRows}</tbody>
+      </table>
+      <div class="report-footer">生成时间：${new Date().toLocaleString('zh-CN')}</div>
+    </body></html>`
+    const safeCompanyName = String(form.companyName).replace(/[\\/:*?"<>|]/g, '')
+    const url = URL.createObjectURL(new Blob(['\ufeff' + content], { type: 'application/msword;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `${form.companyName}-企业社会责任法治评价报告.doc`
+    link.download = `${safeCompanyName}-企业社会责任法治评价报告.doc`
     link.click()
     URL.revokeObjectURL(url)
   })
 }
 
 function resetAssessment() {
-  Object.keys(scores).forEach(key => { scores[key] = 0 })
+  Object.keys(scoreInputs).forEach(key => { scoreInputs[key] = '0' })
+  Object.keys(scoreErrors).forEach(key => delete scoreErrors[key])
 }
 </script>
 
 <style scoped>
 .mb16 { margin-bottom: 16px; }
-.score-card { min-height: 116px; margin-bottom: 16px; }
-.score-name { color: #606266; font-size: 14px; }
-.score-value { margin-top: 10px; color: #303133; font-size: 26px; font-weight: 600; }
-.score-value small, .score-weight, .title-meta { color: #909399; font-size: 13px; font-weight: normal; }
-.card-header { display: flex; align-items: center; justify-content: space-between; }
-.title-meta { margin-left: 18px; }
+.primary-grid { align-items: stretch; }
+.score-card {
+  min-height: 156px;
+  margin-bottom: 16px;
+  border: 1px solid #e4eaee;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #ffffff, #f8fafb);
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.score-card:hover {
+  transform: translateY(-2px);
+  border-color: #b8ccd9;
+  box-shadow: 0 10px 24px rgba(66, 111, 143, 0.1);
+}
+.score-card:focus-visible {
+  outline: 3px solid rgba(66, 111, 143, 0.22);
+  outline-offset: 2px;
+}
+.score-card :deep(.el-card__body) { height: 100%; padding: 18px 20px; }
+.score-card-head { display: flex; align-items: center; gap: 9px; }
+.score-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 7px;
+  background: #eaf0f5;
+  color: #426f8f;
+  font-size: 12px;
+  font-weight: 700;
+}
+.score-name { color: #2e3e47; font-size: 15px; font-weight: 600; }
+.score-weight { margin-left: auto; padding: 2px 7px; border-radius: 10px; background: #fbf2e8; color: #a87742; font-size: 11px; font-weight: 600; }
+.score-row { margin: 14px 0 10px; color: #2e3e47; }
+.score-row strong { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.score-row small { margin-left: 4px; color: #8a949b; font-size: 12px; }
+.score-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; color: #89949b; font-size: 11px; }
+.scoring-card { border: 1px solid #e4eaee; border-radius: 8px; }
+.card-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.card-header h2 { margin: 0; color: #2e3e47; font-size: 17px; }
+.card-header p { margin: 5px 0 0; color: #8a949b; font-size: 12px; }
+.total-summary { flex: none; color: #5e6c75; font-size: 13px; }
+.primary-section { padding: 22px 0; border-top: 1px solid #eef1f3; scroll-margin-top: 100px; }
+.primary-section:first-of-type { border-top: 0; padding-top: 8px; }
+.primary-section-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 14px; }
+.section-title { display: flex; align-items: center; gap: 12px; }
+.section-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 9px;
+  background: #426f8f;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.section-title h3 { margin: 0; color: #2e3e47; font-size: 18px; }
+.section-title p { margin: 4px 0 0; color: #8a949b; font-size: 12px; }
+.section-score { display: flex; align-items: baseline; gap: 8px; }
+.section-score strong { color: #426f8f; font-size: 24px; font-variant-numeric: tabular-nums; }
+.section-score span { color: #8a949b; font-size: 12px; }
+.secondary-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  user-select: none;
+}
+.secondary-cell strong { color: #2e3e47; font-size: 14px; }
+.secondary-cell span { color: #8a949b; font-size: 11px; }
+.primary-section :deep(.el-table) {
+  --el-table-row-hover-bg-color: transparent;
+}
+.score-input-wrap { width: 100%; }
+.score-input { width: 100%; }
+.score-input.is-invalid :deep(.el-input__wrapper) { box-shadow: 0 0 0 1px #b85250 inset; }
+.score-error { margin-top: 4px; color: #b85250; font-size: 11px; line-height: 1.4; text-align: left; }
+.primary-section :deep(.el-table__header th) { background: #f4f7f9 !important; }
 .result-card { margin-top: 16px; }
 .actions { margin-top: 18px; text-align: right; }
 </style>

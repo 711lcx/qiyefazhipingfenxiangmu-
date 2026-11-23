@@ -4,7 +4,7 @@
       <div class="intro-copy">
         <span class="eyebrow">企业社会责任 · 法治评价</span>
         <h1>“双碳”目标下企业社会责任的法治评价系统</h1>
-        <p>统一管理行业指标、逐级加权评分和评价记录，为金融业、能源化工业与物流业企业提供可追溯的法治评价结果。</p>
+        <p>统一管理行业指标、逐级加权评分和评价记录，覆盖制造业、建筑业、物流业、科技服务业、能源化工业与金融业。</p>
       </div>
       <div class="intro-actions">
         <el-button type="primary" icon="Plus" @click="goAssessment">开展评价</el-button>
