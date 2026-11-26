@@ -10,9 +10,16 @@ const useUserStore = defineStore(
       id: '',
       name: '',
       avatar: '',
+      companyId: '',
+      companyName: '',
       roles: [],
       permissions: []
     }),
+    getters: {
+      isAdmin: (state) => state.roles.includes('admin'),
+      isExpert: (state) => state.roles.includes('expert') && !state.roles.includes('admin'),
+      isEnterprise: (state) => state.roles.includes('enterprise') && !state.roles.includes('admin')
+    },
     actions: {
       // 登录
       login(userInfo) {
@@ -46,6 +53,8 @@ const useUserStore = defineStore(
             this.id = user.userId
             this.name = user.userName
             this.avatar = avatar
+            this.companyId = user.companyId || ''
+            this.companyName = user.companyName || ''
             resolve(res)
           }).catch(error => {
             reject(error)
@@ -59,6 +68,8 @@ const useUserStore = defineStore(
             this.token = ''
             this.roles = []
             this.permissions = []
+            this.companyId = ''
+            this.companyName = ''
             removeToken()
             resolve()
           }).catch(error => {

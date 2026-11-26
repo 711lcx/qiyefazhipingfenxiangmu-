@@ -2,7 +2,7 @@
   <div class="app-container">
     <el-form ref="queryRef" :model="queryParams" :inline="true" v-show="showSearch">
       <el-form-item label="企业名称" prop="companyName">
-        <el-input v-model="queryParams.companyName" placeholder="请输入企业名称" clearable style="width: 200px" @keyup.enter="handleQuery" />
+        <el-input v-model="queryParams.companyName" :disabled="isEnterprise" placeholder="请输入企业名称" clearable style="width: 200px" @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item label="评价状态" prop="status">
         <el-select v-model="queryParams.status" placeholder="请选择状态" clearable style="width: 200px">
@@ -56,7 +56,7 @@
     <el-dialog v-model="open" :title="title" width="680px" append-to-body>
       <el-form ref="recordRef" :model="form" :rules="rules" label-width="90px">
         <el-row :gutter="16">
-          <el-col :span="12"><el-form-item label="企业名称" prop="companyName"><el-input v-model="form.companyName" placeholder="请输入企业名称" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="企业名称" prop="companyName"><el-input v-model="form.companyName" :disabled="isEnterprise" placeholder="请输入企业名称" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="评价类型" prop="evaluationType"><el-input v-model="form.evaluationType" placeholder="如：年度综合评价" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="评价周期" prop="evaluationPeriod"><el-input v-model="form.evaluationPeriod" placeholder="如：2026年度" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="评价日期" prop="evaluationDate"><el-date-picker v-model="form.evaluationDate" type="date" value-format="YYYY-MM-DD" placeholder="请选择日期" style="width: 100%" /></el-form-item></el-col>
@@ -76,8 +76,11 @@
 
 <script setup name="EvaluationRecord">
 import { addEvaluationRecord, delEvaluationRecord, getEvaluationRecord, listEvaluationRecord, updateEvaluationRecord } from '@/api/evaluation/record'
+import useUserStore from '@/store/modules/user'
 
 const { proxy } = getCurrentInstance()
+const userStore = useUserStore()
+const isEnterprise = computed(() => userStore.isEnterprise)
 const recordList = ref([])
 const loading = ref(true)
 const showSearch = ref(true)
@@ -90,7 +93,12 @@ const total = ref(0)
 
 const data = reactive({
   form: {},
-  queryParams: { pageNum: 1, pageSize: 10, companyName: undefined, status: undefined },
+  queryParams: {
+    pageNum: 1,
+    pageSize: 10,
+    companyName: userStore.isEnterprise ? userStore.companyName : undefined,
+    status: undefined
+  },
   rules: {
     companyName: [{ required: true, message: '企业名称不能为空', trigger: 'blur' }],
     evaluationType: [{ required: true, message: '评价类型不能为空', trigger: 'blur' }],
@@ -103,14 +111,35 @@ const { form, queryParams, rules } = toRefs(data)
 
 function getList() {
   loading.value = true
-  listEvaluationRecord(queryParams.value).then(response => {
+  if (isEnterprise.value && !userStore.companyName) {
+    recordList.value = []
+    total.value = 0
+    loading.value = false
+    return
+  }
+  const params = { ...queryParams.value }
+  if (isEnterprise.value) {
+    params.companyName = userStore.companyName
+  }
+  listEvaluationRecord(params).then(response => {
     recordList.value = response.rows
     total.value = response.total
   }).finally(() => { loading.value = false })
 }
 
 function reset() {
-  form.value = { recordId: undefined, companyName: undefined, evaluationType: undefined, evaluationPeriod: undefined, evaluationDate: undefined, score: undefined, grade: undefined, status: '0', remark: undefined }
+  form.value = {
+    recordId: undefined,
+    companyId: isEnterprise.value ? userStore.companyId : undefined,
+    companyName: isEnterprise.value ? userStore.companyName : undefined,
+    evaluationType: undefined,
+    evaluationPeriod: undefined,
+    evaluationDate: undefined,
+    score: undefined,
+    grade: undefined,
+    status: '0',
+    remark: undefined
+  }
   proxy.resetForm('recordRef')
 }
 
@@ -123,6 +152,10 @@ function handleAdd() { reset(); open.value = true; title.value = '新增评分�
 function handleUpdate(row) {
   reset()
   getEvaluationRecord(row?.recordId || ids.value).then(response => {
+    if (isEnterprise.value && response.data?.companyName !== userStore.companyName) {
+      proxy.$modal.msgError('只能修改本企业的评价记录')
+      return
+    }
     form.value = response.data
     open.value = true
     title.value = '修改评分记录'
@@ -132,12 +165,24 @@ function handleUpdate(row) {
 function submitForm() {
   proxy.$refs.recordRef.validate(valid => {
     if (!valid) return
+    if (isEnterprise.value) {
+      if (!userStore.companyName) {
+        proxy.$modal.msgError('当前账号未绑定企业，无法保存评价记录')
+        return
+      }
+      form.value.companyId = userStore.companyId
+      form.value.companyName = userStore.companyName
+    }
     const request = form.value.recordId === undefined ? addEvaluationRecord(form.value) : updateEvaluationRecord(form.value)
     request.then(() => { proxy.$modal.msgSuccess(form.value.recordId === undefined ? '新增成功' : '修改成功'); open.value = false; getList() })
   })
 }
 
 function handleDelete(row) {
+  if (isEnterprise.value) {
+    proxy.$modal.msgWarning('企业用户不能删除评价记录')
+    return
+  }
   const recordIds = row?.recordId || ids.value
   proxy.$modal.confirm(`是否确认删除评分记录编号为“${recordIds}”的数据项？`).then(() => delEvaluationRecord(recordIds)).then(() => {
     proxy.$modal.msgSuccess('删除成功')

@@ -3,7 +3,7 @@
     <el-card shadow="never" class="mb16">
       <template #header><span>企业社会责任法治评价</span></template>
       <el-form ref="assessmentRef" :model="form" :rules="rules" label-width="90px" :inline="true">
-        <el-form-item label="企业名称" prop="companyName"><el-input v-model="form.companyName" placeholder="请输入企业名称" style="width: 260px" /></el-form-item>
+        <el-form-item label="企业名称" prop="companyName"><el-input v-model="form.companyName" :disabled="isEnterprise" placeholder="请输入企业名称" style="width: 260px" /></el-form-item>
         <el-form-item label="所属行业" prop="industry"><el-select v-model="form.industry" placeholder="请选择行业" style="width: 200px" @change="loadIndicators"><el-option v-for="industry in industries" :key="industry.value" :label="industry.label" :value="industry.value" /></el-select></el-form-item>
         <el-form-item label="评价日期"><el-date-picker v-model="form.evaluationDate" type="date" value-format="YYYY-MM-DD" style="width: 180px" /></el-form-item>
       </el-form>
@@ -109,9 +109,16 @@
 <script setup name="EvaluationAssessment">
 import { addEvaluationRecord } from '@/api/evaluation/record'
 import { getIndustryIndicators, industries } from './indicator-config'
+import useUserStore from '@/store/modules/user'
 
 const { proxy } = getCurrentInstance()
-const form = reactive({ companyName: '', industry: '', evaluationDate: new Date().toISOString().slice(0, 10) })
+const userStore = useUserStore()
+const isEnterprise = computed(() => userStore.isEnterprise)
+const form = reactive({
+  companyName: userStore.isEnterprise ? userStore.companyName : '',
+  industry: '',
+  evaluationDate: new Date().toISOString().slice(0, 10)
+})
 const rules = { companyName: [{ required: true, message: '请输入企业名称', trigger: 'blur' }], industry: [{ required: true, message: '请选择所属行业', trigger: 'change' }] }
 const indicatorTree = ref([])
 const scoreInputs = reactive({})
@@ -232,7 +239,24 @@ function saveResult() {
   proxy.$refs.assessmentRef.validate(valid => {
     if (!valid) return
     if (!validateAllScores()) return
-    addEvaluationRecord({ companyName: form.companyName, evaluationType: '企业社会责任法治评价', evaluationPeriod: form.evaluationDate.slice(0, 4) + '年度', evaluationDate: form.evaluationDate, score: Number(result.value.total.toFixed(2)), grade: result.value.grade, status: '1', remark: result.value.conclusion }).then(() => proxy.$modal.msgSuccess('评价结果已保存'))
+    const companyName = isEnterprise.value ? userStore.companyName : form.companyName
+    if (isEnterprise.value && !companyName) {
+      proxy.$modal.msgError('当前账号未绑定企业，无法开展评价')
+      return
+    }
+    addEvaluationRecord({
+      companyId: isEnterprise.value ? userStore.companyId : undefined,
+      companyName,
+      industry: form.industry,
+      industryName: currentIndustryName.value,
+      evaluationType: '企业社会责任法治评价',
+      evaluationPeriod: form.evaluationDate.slice(0, 4) + '年度',
+      evaluationDate: form.evaluationDate,
+      score: Number(result.value.total.toFixed(2)),
+      grade: result.value.grade,
+      status: '1',
+      remark: result.value.conclusion
+    }).then(() => proxy.$modal.msgSuccess('评价结果已保存'))
   })
 }
 

@@ -3,7 +3,7 @@
     <section class="analysis-toolbar">
       <el-form :model="form" class="analysis-form">
         <el-form-item label="企业名称">
-          <el-input v-model="form.companyName" placeholder="请输入企业名称" clearable @keyup.enter="handleSearch" />
+          <el-input v-model="form.companyName" :disabled="isEnterprise" placeholder="请输入企业名称" clearable @keyup.enter="handleSearch" />
         </el-form-item>
         <el-form-item label="所属行业">
           <el-select v-model="form.industry" placeholder="请选择行业" clearable @change="clearAnalysis">
@@ -140,8 +140,11 @@ import { getEvaluationAnalysis } from '@/api/evaluation/analysis'
 import { industries } from '../assessment/indicator-config'
 import ScoreRadarChart from './ScoreRadarChart.vue'
 import { buildMockAnalysisData } from './mock-analysis-data'
+import useUserStore from '@/store/modules/user'
 
 const { proxy } = getCurrentInstance()
+const userStore = useUserStore()
+const isEnterprise = computed(() => userStore.isEnterprise)
 
 // ===== 模拟数据预览开关：接入后端后改为 false，即可恢复接口请求 =====
 const USE_MOCK_ANALYSIS = true
@@ -151,9 +154,11 @@ const MOCK_FORM = {
   evaluationDate: '2026-10-15'
 }
 
-const form = reactive(USE_MOCK_ANALYSIS
-  ? { ...MOCK_FORM }
-  : { companyName: '', industry: '', evaluationDate: '' })
+const form = reactive({
+  companyName: userStore.isEnterprise ? userStore.companyName : (USE_MOCK_ANALYSIS ? MOCK_FORM.companyName : ''),
+  industry: USE_MOCK_ANALYSIS ? MOCK_FORM.industry : '',
+  evaluationDate: USE_MOCK_ANALYSIS ? MOCK_FORM.evaluationDate : ''
+})
 const loading = ref(false)
 const analysisData = ref(null)
 
@@ -187,8 +192,9 @@ const scoreRows = computed(() => {
 })
 
 function handleSearch() {
-  if (!form.companyName.trim()) {
-    proxy.$modal.msgWarning('请输入企业名称')
+  const companyName = isEnterprise.value ? userStore.companyName : form.companyName.trim()
+  if (!companyName) {
+    proxy.$modal.msgWarning(isEnterprise.value ? '当前账号未绑定企业' : '请输入企业名称')
     return
   }
   if (!form.industry) {
@@ -198,7 +204,7 @@ function handleSearch() {
 
   if (USE_MOCK_ANALYSIS) {
     analysisData.value = buildMockAnalysisData({
-      companyName: form.companyName.trim(),
+      companyName,
       industry: form.industry,
       evaluationDate: form.evaluationDate || undefined
     })
@@ -207,7 +213,7 @@ function handleSearch() {
 
   loading.value = true
   getEvaluationAnalysis({
-    companyName: form.companyName.trim(),
+    companyName,
     industry: form.industry,
     evaluationDate: form.evaluationDate || undefined
   }).then(response => {
@@ -223,7 +229,7 @@ function handleSearch() {
 }
 
 function handleReset() {
-  form.companyName = ''
+  form.companyName = isEnterprise.value ? userStore.companyName : ''
   form.industry = ''
   form.evaluationDate = ''
   clearAnalysis()

@@ -4,6 +4,8 @@ import { getRouters } from '@/api/menu'
 import Layout from '@/layout/index'
 import ParentView from '@/components/ParentView'
 import InnerLink from '@/layout/components/InnerLink'
+import useUserStore from '@/store/modules/user'
+import { canManageSystem } from '@/utils/evaluation-role'
 
 // 匹配views里面所有的.vue文件
 const modules = import.meta.glob('./../../views/**/*.vue')
@@ -36,9 +38,10 @@ const usePermissionStore = defineStore(
         return new Promise(resolve => {
           // 向后端请求路由数据
           getRouters().then(res => {
-            const sdata = JSON.parse(JSON.stringify(res.data))
-            const rdata = JSON.parse(JSON.stringify(res.data))
-            const defaultData = JSON.parse(JSON.stringify(res.data))
+            const menuData = filterMenusByRole(res.data || [], useUserStore().roles)
+            const sdata = JSON.parse(JSON.stringify(menuData))
+            const rdata = JSON.parse(JSON.stringify(menuData))
+            const defaultData = JSON.parse(JSON.stringify(menuData))
             const sidebarRoutes = filterAsyncRouter(sdata)
             const rewriteRoutes = filterAsyncRouter(rdata, false, true)
             const defaultRoutes = filterAsyncRouter(defaultData)
@@ -54,6 +57,23 @@ const usePermissionStore = defineStore(
       }
     }
   })
+
+// 按角色过滤菜单：系统管理仅管理员可见
+export function filterMenusByRole(routes = [], roles = []) {
+  const admin = canManageSystem(roles)
+  const result = []
+  routes.forEach(route => {
+    const isSystemRoute = route.name === 'System' || String(route.path || '').replace(/^\/+/, '') === 'system'
+    if (!admin && isSystemRoute) return
+    const next = { ...route }
+    if (Array.isArray(next.children) && next.children.length) {
+      next.children = filterMenusByRole(next.children, roles)
+      if (!next.children.length) return
+    }
+    result.push(next)
+  })
+  return result
+}
 
 // 遍历后台传来的路由字符串，转换为组件对象
 function filterAsyncRouter(asyncRouterMap, lastRouter = false, type = false) {

@@ -3,8 +3,28 @@
  * 在后端未启动时，拦截 axios 请求并返回模拟数据，便于预览前端界面。
  * 通过环境变量 VITE_APP_MOCK = 'true' 开启，关闭后不影响真实后端调用。
  */
-import { users, roles, evaluationRecords, deptTree, menuTree, dictMap } from './mock-data'
+import { users, roles, evaluationRecords, deptTree, menuTree, dictMap, mockAccounts } from './mock-data'
 import { buildMockAnalysisData } from '../views/evaluation/analysis/mock-analysis-data'
+import { canManageSystem, isEnterprise as hasEnterpriseRole } from '../utils/evaluation-role'
+
+const MOCK_ROLE_KEY = 'mock-evaluation-role'
+
+function currentAccount() {
+  const roleKey = localStorage.getItem(MOCK_ROLE_KEY) || 'admin'
+  return mockAccounts[roleKey] || mockAccounts.admin
+}
+
+function currentRoles() {
+  return currentAccount().roles
+}
+
+function isEnterpriseUser() {
+  return hasEnterpriseRole(currentRoles())
+}
+
+function forbidden(msg = '没有权限执行该操作') {
+  return { code: 403, msg }
+}
 
 // 解析出干净的 url（去掉查询参数）
 function cleanUrl(config) {
@@ -32,32 +52,60 @@ function requestBody(config) {
 const rules = [
   // 登录 / 鉴权
   { m: 'get', test: u => u === '/captchaImage', handle: () => ({ code: 200, captchaEnabled: false, uuid: 'mock-uuid', img: '' }) },
-  { m: 'post', test: u => u === '/login', handle: () => ({ code: 200, msg: '操作成功', token: 'mock-token-' + Date.now() }) },
-  { m: 'get', test: u => u === '/getInfo', handle: () => ({
-    code: 200, msg: '操作成功',
-    user: { userId: 1, userName: 'admin', nickName: '系统管理员', avatar: '', phonenumber: '13800000000', email: 'admin@example.com', sex: '0', dept: { deptId: 101, deptName: '评价业务部' } },
-    roles: ['admin'],
-    permissions: ['*:*:*']
-  }) },
-  { m: 'get', test: u => u === '/getRouters', handle: () => ({ code: 200, msg: '操作成功', data: routers() }) },
-  { m: 'post', test: u => u === '/logout', handle: () => ({ code: 200, msg: '操作成功' }) },
+  { m: 'post', test: u => u === '/login', handle: (u, config) => {
+    const username = String(requestBody(config).username || '').trim()
+    if (!mockAccounts[username]) {
+      return { code: 500, msg: '账号不存在，请使用 admin、expert 或 enterprise 登录' }
+    }
+    localStorage.setItem(MOCK_ROLE_KEY, username)
+    return { code: 200, msg: '操作成功', token: 'mock-token-' + username + '-' + Date.now() }
+  } },
+  { m: 'get', test: u => u === '/getInfo', handle: () => {
+    const account = currentAccount()
+    return { code: 200, msg: '操作成功', user: account.user, roles: account.roles, permissions: account.permissions }
+  } },
+  { m: 'get', test: u => u === '/getRouters', handle: () => ({ code: 200, msg: '操作成功', data: routers(currentRoles()) }) },
+  { m: 'post', test: u => u === '/logout', handle: () => {
+    localStorage.removeItem(MOCK_ROLE_KEY)
+    return { code: 200, msg: '操作成功' }
+  } },
 
   // 系统管理 - 列表
   { m: 'get', test: u => u === '/system/user/list', handle: () => ({ code: 200, rows: users, total: users.length }) },
   { m: 'get', test: u => u === '/system/role/list', handle: () => ({ code: 200, rows: roles, total: roles.length }) },
   { m: 'get', test: u => u === '/evaluation/record/list', handle: (u, config) => {
     const { companyName, status } = queryParams(config)
-    const rows = evaluationRecords.filter(record => (!companyName || record.companyName.includes(companyName)) && (status === undefined || status === '' || record.status === status))
+    const account = currentAccount()
+    const scopedCompany = isEnterpriseUser() ? account.user.companyName : companyName
+    if (isEnterpriseUser() && !scopedCompany) {
+      return { code: 200, rows: [], total: 0 }
+    }
+    const rows = evaluationRecords.filter(record => (!scopedCompany || record.companyName.includes(scopedCompany)) && (status === undefined || status === '' || record.status === status))
     return { code: 200, rows, total: rows.length }
   } },
-  { m: 'get', test: u => u === '/evaluation/analysis/detail', handle: (u, config) => ({
-    code: 200,
-    msg: '操作成功',
-    data: buildMockAnalysisData(queryParams(config))
-  }) },
-  { m: 'get', test: u => u.startsWith('/evaluation/record/'), handle: u => ({ code: 200, data: evaluationRecords.find(record => record.recordId === Number(u.split('/').pop())) }) },
+  { m: 'get', test: u => u === '/evaluation/analysis/detail', handle: (u, config) => {
+    const params = queryParams(config)
+    if (isEnterpriseUser()) {
+      params.companyName = currentAccount().user.companyName
+    }
+    return { code: 200, msg: '操作成功', data: buildMockAnalysisData(params) }
+  } },
+  { m: 'get', test: u => u.startsWith('/evaluation/record/'), handle: u => {
+    const record = evaluationRecords.find(item => item.recordId === Number(u.split('/').pop()))
+    if (!record) return { code: 200, msg: '未找到评价记录', data: null }
+    if (isEnterpriseUser() && record.companyName !== currentAccount().user.companyName) {
+      return forbidden('只能查看本企业的评价记录')
+    }
+    return { code: 200, data: record }
+  } },
   { m: 'post', test: u => u === '/evaluation/record', handle: (u, config) => {
     const record = requestBody(config)
+    const account = currentAccount()
+    if (isEnterpriseUser()) {
+      if (!account.user.companyName) return forbidden('当前账号未绑定企业')
+      record.companyId = account.user.companyId
+      record.companyName = account.user.companyName
+    }
     record.recordId = Math.max(0, ...evaluationRecords.map(item => item.recordId)) + 1
     evaluationRecords.push(record)
     return { code: 200, msg: '操作成功' }
@@ -65,10 +113,20 @@ const rules = [
   { m: 'put', test: u => u === '/evaluation/record', handle: (u, config) => {
     const record = requestBody(config)
     const index = evaluationRecords.findIndex(item => item.recordId === record.recordId)
-    if (index >= 0) evaluationRecords.splice(index, 1, record)
+    if (index < 0) return { code: 500, msg: '评价记录不存在' }
+    const account = currentAccount()
+    if (isEnterpriseUser() && evaluationRecords[index].companyName !== account.user.companyName) {
+      return forbidden('只能修改本企业的评价记录')
+    }
+    if (isEnterpriseUser()) {
+      record.companyId = account.user.companyId
+      record.companyName = account.user.companyName
+    }
+    evaluationRecords.splice(index, 1, record)
     return { code: 200, msg: '操作成功' }
   } },
   { m: 'delete', test: u => u.startsWith('/evaluation/record/'), handle: u => {
+    if (isEnterpriseUser()) return forbidden('企业用户不能删除评价记录')
     const ids = u.split('/').pop().split(',').map(Number)
     ids.forEach(id => {
       const index = evaluationRecords.findIndex(record => record.recordId === id)
@@ -108,8 +166,8 @@ function fallback() {
 }
 
 // 动态菜单数据（与 views 目录对应）
-function routers() {
-  return [
+function routers(roles = []) {
+  const menu = [
     {
       name: 'Evaluation', path: '/evaluation', hidden: false, redirect: 'noRedirect', component: 'Layout', alwaysShow: true,
       meta: { title: '法治评价', icon: 'guide', flatten: true },
@@ -128,6 +186,7 @@ function routers() {
       ]
     }
   ]
+  return canManageSystem(roles) ? menu : menu.filter(route => route.name !== 'System')
 }
 
 /**
@@ -138,6 +197,17 @@ export function createMockAdapter(realAdapter) {
   return function mockAdapter(config) {
     const method = (config.method || 'get').toLowerCase()
     const url = cleanUrl(config)
+    // 非管理员禁止访问系统管理接口，个人中心除外
+    if (url.startsWith('/system/') && !url.startsWith('/system/user/profile') && !canManageSystem(currentRoles())) {
+      return Promise.resolve({
+        data: forbidden('仅管理员可以访问系统管理'),
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+        request: {}
+      })
+    }
     // 命中规则
     for (const rule of rules) {
       if (rule.m === method && rule.test(url)) {
