@@ -1,5 +1,15 @@
 import request from '@/utils/request'
 
+/**
+ * 评分记录
+ * 列表参数：pageNum、pageSize、companyName、industry、enterpriseId、grade、日期范围、排序
+ * 新增请求示例：
+ * {
+ *   companyId, ruleVersion, clientRequestId, grade, remark,
+ *   indicatorScores: [{ indicatorId, score }]
+ * }
+ */
+
 // 查询评分记录列表
 export function listEvaluationRecord(query) {
   return request({

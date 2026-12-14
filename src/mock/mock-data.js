@@ -5,7 +5,7 @@
 export const users = [
   { userId: 1, deptId: 101, userName: 'admin', nickName: '系统管理员', email: 'admin@example.com', phonenumber: '13800000000', sex: '0', status: '0', dept: { deptId: 101, deptName: '评价业务部' }, createTime: '2026-10-01 09:00:00' },
   { userId: 2, deptId: 103, userName: 'expert', nickName: '评价专家', email: 'expert@example.com', phonenumber: '13800000001', sex: '0', status: '0', companyId: null, companyName: null, dept: { deptId: 103, deptName: '专家管理部' }, createTime: '2026-10-02 09:00:00' },
-  { userId: 3, deptId: 102, userName: 'enterprise', nickName: '企业用户', email: 'enterprise@example.com', phonenumber: '13800000002', sex: '0', status: '0', companyId: '1001', companyName: '示例企业甲', dept: { deptId: 102, deptName: '企业服务部' }, createTime: '2026-10-03 09:00:00' }
+  { userId: 3, deptId: 102, userName: 'enterprise', nickName: '企业用户', email: 'enterprise@example.com', phonenumber: '13800000002', sex: '0', status: '0', companyId: '', companyName: '', dept: { deptId: 102, deptName: '企业服务部' }, createTime: '2026-10-03 09:00:00' }
 ]
 
 export const roles = [
@@ -58,6 +58,9 @@ export const mockAccounts = {
       sex: '0',
       companyId: null,
       companyName: null,
+      socialCreditCode: '',
+      industry: '',
+      industryName: '',
       dept: { deptId: 101, deptName: '评价业务部' }
     },
     roles: ['admin'],
@@ -74,6 +77,9 @@ export const mockAccounts = {
       sex: '0',
       companyId: null,
       companyName: null,
+      socialCreditCode: '',
+      industry: '',
+      industryName: '',
       dept: { deptId: 103, deptName: '专家管理部' }
     },
     roles: ['expert'],
@@ -95,8 +101,11 @@ export const mockAccounts = {
       phonenumber: '13800000002',
       email: 'enterprise@example.com',
       sex: '0',
-      companyId: '1001',
-      companyName: '示例企业甲',
+      companyId: '',
+      companyName: '',
+      socialCreditCode: '',
+      industry: '',
+      industryName: '',
       dept: { deptId: 102, deptName: '企业服务部' }
     },
     roles: ['enterprise'],

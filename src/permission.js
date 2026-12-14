@@ -36,6 +36,11 @@ router.beforeEach((to, from, next) => {
                 router.addRoute(route) // 动态添加可访问路由表
               }
             })
+            const userStore = useUserStore()
+            if (userStore.needsCompanyProfile && to.path !== '/user/profile') {
+              next({ path: '/user/profile', query: { redirect: to.fullPath } })
+              return
+            }
             next({ ...to, replace: true }) // hack方法 确保addRoutes已完成
           })
         }).catch(err => {
@@ -45,6 +50,11 @@ router.beforeEach((to, from, next) => {
           })
         })
       } else {
+        const userStore = useUserStore()
+        if (userStore.needsCompanyProfile && to.path !== '/user/profile') {
+          next({ path: '/user/profile', query: { redirect: to.fullPath } })
+          return
+        }
         next()
       }
     }

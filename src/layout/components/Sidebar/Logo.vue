@@ -2,16 +2,10 @@
   <div class="sidebar-logo-container" :class="{ 'collapse': collapse }" :style="{ backgroundColor: sideTheme === 'theme-dark' ? variables.menuBackground : variables.menuLightBackground }">
     <transition name="sidebarLogoFade">
       <router-link v-if="collapse" key="collapse" class="sidebar-logo-link" to="/">
-        <svg class="sidebar-logo" viewBox="0 0 64 64" aria-hidden="true">
-          <rect width="64" height="64" rx="18" fill="#426f8f" />
-          <path d="M32 9l4.8 18.2L55 32l-18.2 4.8L32 55l-4.8-18.2L9 32l18.2-4.8L32 9z" fill="#f8ead7" />
-        </svg>
+        <img class="sidebar-logo" :src="logoUrl" alt="系统标志" />
       </router-link>
       <router-link v-else key="expand" class="sidebar-logo-link" to="/">
-        <svg class="sidebar-logo" viewBox="0 0 64 64" aria-hidden="true">
-          <rect width="64" height="64" rx="18" fill="#426f8f" />
-          <path d="M32 9l4.8 18.2L55 32l-18.2 4.8L32 55l-4.8-18.2L9 32l18.2-4.8L32 9z" fill="#f8ead7" />
-        </svg>
+        <img class="sidebar-logo" :src="logoUrl" alt="系统标志" />
         <h1 class="sidebar-title" :style="{ color: sideTheme === 'theme-dark' ? variables.logoTitleColor : variables.logoLightTitleColor }">{{ title }}</h1>
       </router-link>
     </transition>
@@ -21,6 +15,7 @@
 <script setup>
 import variables from '@/assets/styles/variables.module.scss'
 import useSettingsStore from '@/store/modules/settings'
+import logoUrl from '@/assets/images/logo.png'
 
 defineProps({
   collapse: {
@@ -62,6 +57,8 @@ const sideTheme = computed(() => settingsStore.sideTheme);
       height: 32px;
       vertical-align: middle;
       margin-right: 12px;
+      object-fit: contain;
+      mix-blend-mode: multiply;
     }
 
     & .sidebar-title {

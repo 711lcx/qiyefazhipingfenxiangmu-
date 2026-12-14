@@ -85,8 +85,10 @@ service.interceptors.request.use(config => {
 service.interceptors.response.use(res => {
     // 未设置状态码则默认成功状态
     const code = res.data.code || 200;
+    const bizCode = res.data.bizCode || '';
     // 获取错误信息
-    const msg = errorCode[code] || res.data.msg || errorCode['default']
+    const msg = res.data.msg || errorCode[code] || errorCode['default']
+    const bizMsg = bizCode ? `${msg}（${bizCode}）` : msg
     // 二进制数据则直接返回
     if (res.request.responseType ===  'blob' || res.request.responseType ===  'arraybuffer') {
       return res.data
@@ -105,14 +107,14 @@ service.interceptors.response.use(res => {
     }
       return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
     } else if (code === 500) {
-      ElMessage({ message: msg, type: 'error' })
-      return Promise.reject(new Error(msg))
+      ElMessage({ message: bizMsg, type: 'error' })
+      return Promise.reject({ code, bizCode, msg })
     } else if (code === 601) {
-      ElMessage({ message: msg, type: 'warning' })
-      return Promise.reject(new Error(msg))
+      ElMessage({ message: bizMsg, type: 'warning' })
+      return Promise.reject({ code, bizCode, msg })
     } else if (code !== 200) {
-      ElNotification.error({ title: msg })
-      return Promise.reject('error')
+      ElNotification.error({ title: bizMsg })
+      return Promise.reject({ code, bizCode, msg })
     } else {
       return  Promise.resolve(res.data)
     }

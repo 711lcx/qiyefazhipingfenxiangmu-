@@ -3,8 +3,8 @@
     <el-card shadow="never" class="mb16">
       <template #header><span>企业社会责任法治评价</span></template>
       <el-form ref="assessmentRef" :model="form" :rules="rules" label-width="90px" :inline="true">
-        <el-form-item label="企业名称" prop="companyName"><el-input v-model="form.companyName" :disabled="isEnterprise" placeholder="请输入企业名称" style="width: 260px" /></el-form-item>
-        <el-form-item label="所属行业" prop="industry"><el-select v-model="form.industry" placeholder="请选择行业" style="width: 200px" @change="loadIndicators"><el-option v-for="industry in industries" :key="industry.value" :label="industry.label" :value="industry.value" /></el-select></el-form-item>
+        <el-form-item label="企业名称" prop="enterpriseId"><el-select v-model="form.enterpriseId" placeholder="请选择企业" style="width: 260px"><el-option v-for="enterprise in enterpriseOptions" :key="enterprise.enterpriseId" :label="enterprise.enterpriseName" :value="enterprise.enterpriseId"><span>{{ enterprise.enterpriseName }}</span><small class="enterprise-option-code">{{ enterprise.socialCreditCode }}</small></el-option></el-select></el-form-item>
+        <el-form-item label="所属行业" prop="industry"><el-select v-model="form.industry" placeholder="请选择行业" style="width: 200px" @change="loadIndicators"><el-option v-for="industry in industryOptions" :key="industry.value" :label="industry.label" :value="industry.value" /></el-select></el-form-item>
         <el-form-item label="评价日期"><el-date-picker v-model="form.evaluationDate" type="date" value-format="YYYY-MM-DD" style="width: 180px" /></el-form-item>
       </el-form>
       <el-alert title="指标体系与权重依据《企业社会责任法治评价实施指南》配置。三级指标按 0 至 100 分录入，系统按权重逐级汇总。" type="info" :closable="false" show-icon />
@@ -94,7 +94,7 @@
       <el-card shadow="never" class="result-card">
         <template #header><span>评价结果</span></template>
         <el-descriptions :column="3" border>
-          <el-descriptions-item label="企业名称">{{ form.companyName || '未填写' }}</el-descriptions-item>
+          <el-descriptions-item label="企业名称">{{ currentEnterprise?.enterpriseName || '未选择' }}</el-descriptions-item>
           <el-descriptions-item label="所属行业">{{ currentIndustryName }}</el-descriptions-item>
           <el-descriptions-item label="综合总分">{{ result.total.toFixed(2) }}</el-descriptions-item>
           <el-descriptions-item label="最终等级"><el-tag :type="result.tagType">{{ result.grade }}</el-tag></el-descriptions-item>
@@ -109,30 +109,130 @@
 <script setup name="EvaluationAssessment">
 import { addEvaluationRecord } from '@/api/evaluation/record'
 import { getIndustryIndicators, industries } from './indicator-config'
+import { listIndustry } from '@/api/evaluation/industry'
+import { getCurrentRule } from '@/api/evaluation/rule'
+import { getIndicatorTree } from '@/api/evaluation/indicator'
+import { listEnterprise } from '@/api/evaluation/enterprise'
 import useUserStore from '@/store/modules/user'
 
 const { proxy } = getCurrentInstance()
 const userStore = useUserStore()
 const isEnterprise = computed(() => userStore.isEnterprise)
 const form = reactive({
-  companyName: userStore.isEnterprise ? userStore.companyName : '',
+  enterpriseId: userStore.isEnterprise ? userStore.companyId : '',
   industry: '',
   evaluationDate: new Date().toISOString().slice(0, 10)
 })
-const rules = { companyName: [{ required: true, message: '请输入企业名称', trigger: 'blur' }], industry: [{ required: true, message: '请选择所属行业', trigger: 'change' }] }
+const rules = { enterpriseId: [{ required: true, message: '请选择企业', trigger: 'change' }], industry: [{ required: true, message: '请选择所属行业', trigger: 'change' }] }
 const indicatorTree = ref([])
 const scoreInputs = reactive({})
 const scoreErrors = reactive({})
 const SCORE_PATTERN = /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/
-const currentIndustryName = computed(() => industries.find(item => item.value === form.industry)?.label || '未选择')
+const industryOptions = ref(industries)
+const enterpriseOptions = ref([])
+const gradeRules = ref([])
+const ruleVersion = ref('')
+const currentIndustryName = computed(() => industryOptions.value.find(item => item.value === form.industry)?.label || '未选择')
+const currentEnterprise = computed(() => enterpriseOptions.value.find(item => String(item.enterpriseId) === String(form.enterpriseId)))
+const currentIndustry = computed(() => industryOptions.value.find(item => item.value === form.industry))
 
-function loadIndicators() {
-  indicatorTree.value = getIndustryIndicators(form.industry)
+function newClientRequestId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+function resetScoreState() {
   Object.keys(scoreInputs).forEach(key => delete scoreInputs[key])
   Object.keys(scoreErrors).forEach(key => delete scoreErrors[key])
   indicatorTree.value.forEach(primary => primary.children.forEach(secondary => secondary.children.forEach(leaf => {
     scoreInputs[leaf.id] = '0'
   })))
+}
+
+function normalizeIndustryCode(code) {
+  const map = {
+    MANUFACTURING: 'manufacturing',
+    CONSTRUCTION: 'construction',
+    LOGISTICS: 'logistics',
+    TECH_SERVICES: 'technology',
+    ENERGY_CHEMICAL: 'energy',
+    FINANCE: 'finance'
+  }
+  const upper = String(code || '').toUpperCase()
+  return map[upper] || String(code || '').toLowerCase()
+}
+
+function normalizeIndicatorNodes(nodes, parentWeight = 1) {
+  return (nodes || []).map(node => {
+    const weight = Number(node.weight ?? node.localWeight ?? 0)
+    const children = Array.isArray(node.children) ? node.children : (Array.isArray(node.nodes) ? node.nodes : [])
+    return {
+      ...node,
+      id: node.id ?? node.indicatorId ?? node.name,
+      weight,
+      relativeWeight: weight && parentWeight ? weight / parentWeight : 0,
+      children: normalizeIndicatorNodes(children, weight || 1)
+    }
+  })
+}
+
+async function loadIndustryOptions() {
+  try {
+    const response = await listIndustry()
+    const list = response.data || response.rows || []
+    const options = list.map(item => ({
+      value: normalizeIndustryCode(item.industryCode || item.value || item.code),
+      label: item.industryName || item.label || item.name,
+      industryCode: String(item.industryCode || item.value || item.code || '').toUpperCase()
+    })).filter(item => item.value && item.label)
+    if (options.length) industryOptions.value = options
+  } catch (error) {
+    // 后端未就绪时继续使用本地行业选项
+  }
+}
+
+function normalizeEnterpriseList(list) {
+  return (list || []).map(item => ({
+    enterpriseId: item.enterpriseId ?? item.companyId ?? item.id,
+    enterpriseName: item.enterpriseName ?? item.companyName ?? item.name,
+    socialCreditCode: item.socialCreditCode || ''
+  })).filter(item => item.enterpriseId);
+}
+
+async function loadEnterprises() {
+  try {
+    const response = await listEnterprise({ pageNum: 1, pageSize: 100 })
+    const list = normalizeEnterpriseList(response.rows || response.data)
+    enterpriseOptions.value = list
+    const preferredId = userStore.companyId || form.enterpriseId
+    const selected = list.find(item => String(item.enterpriseId) === String(preferredId)) || (isEnterprise.value ? list[0] : list[0])
+    if (selected && !form.enterpriseId) {
+      form.enterpriseId = selected.enterpriseId
+    } else if (!selected && isEnterprise.value) {
+      form.enterpriseId = userStore.companyId
+    }
+  } catch (error) {
+    // 企业接口未就绪时保持原有企业 ID
+  }
+}
+
+async function loadIndicators() {
+  indicatorTree.value = getIndustryIndicators(form.industry)
+  resetScoreState()
+  try {
+    const industryCode = currentIndustry.value?.industryCode || form.industry.toUpperCase()
+    const ruleResponse = await getCurrentRule(industryCode)
+    ruleVersion.value = ruleResponse.data?.ruleVersion || ''
+    gradeRules.value = ruleResponse.data?.gradeRules || []
+    const treeResponse = await getIndicatorTree(industryCode, ruleVersion.value)
+    const nodes = treeResponse.data?.nodes
+    if (Array.isArray(nodes) && nodes.length) {
+      indicatorTree.value = normalizeIndicatorNodes(nodes)
+      resetScoreState()
+    }
+  } catch (error) {
+    // 后端规则和指标接口未就绪时，继续使用本地静态指标
+  }
 }
 
 function buildPrimaryRows(primary) {
@@ -219,10 +319,10 @@ const primarySections = computed(() => indicatorTree.value.map((primary, index) 
 })))
 const result = computed(() => {
   const total = primarySections.value.reduce((sum, primary) => sum + primary.score * primary.weight, 0)
-  if (total >= 90) return { total, grade: '优秀', conclusion: '企业社会责任法治评价表现优秀，建议持续保持并总结经验。', tagType: 'success' }
-  if (total >= 80) return { total, grade: '达标', conclusion: '企业社会责任法治评价达到要求，建议针对较低维度持续改进。', tagType: 'primary' }
-  if (total >= 60) return { total, grade: '基本达标', conclusion: '企业社会责任法治评价基本达标，建议制定专项提升计划。', tagType: 'warning' }
-  return { total, grade: '不达标', conclusion: '企业社会责任法治评价未达标，建议尽快开展问题整改。', tagType: 'danger' }
+  if (total >= 90) return { total, grade: '优秀', gradeCode: 'A', conclusion: '企业社会责任法治评价表现优秀，建议持续保持并总结经验。', tagType: 'success' }
+  if (total >= 80) return { total, grade: '达标', gradeCode: 'B', conclusion: '企业社会责任法治评价达到要求，建议针对较低维度持续改进。', tagType: 'primary' }
+  if (total >= 60) return { total, grade: '基本达标', gradeCode: 'C', conclusion: '企业社会责任法治评价基本达标，建议制定专项提升计划。', tagType: 'warning' }
+  return { total, grade: '不达标', gradeCode: 'D', conclusion: '企业社会责任法治评价未达标，建议尽快开展问题整改。', tagType: 'danger' }
 })
 
 function percent(value) { return `${(value * 100).toFixed(0)}%` }
@@ -239,23 +339,25 @@ function saveResult() {
   proxy.$refs.assessmentRef.validate(valid => {
     if (!valid) return
     if (!validateAllScores()) return
-    const companyName = isEnterprise.value ? userStore.companyName : form.companyName
-    if (isEnterprise.value && !companyName) {
-      proxy.$modal.msgError('当前账号未绑定企业，无法开展评价')
+    const companyId = form.enterpriseId || userStore.companyId
+    if (!companyId) {
+      proxy.$modal.msgError('请选择企业后再保存评价')
       return
     }
+    const indicatorScores = primarySections.value.flatMap(primary =>
+      primary.rows.map(row => ({
+        indicatorId: row.id,
+        score: numericScore(row.id)
+      }))
+    )
     addEvaluationRecord({
-      companyId: isEnterprise.value ? userStore.companyId : undefined,
-      companyName,
-      industry: form.industry,
-      industryName: currentIndustryName.value,
-      evaluationType: '企业社会责任法治评价',
-      evaluationPeriod: form.evaluationDate.slice(0, 4) + '年度',
-      evaluationDate: form.evaluationDate,
-      score: Number(result.value.total.toFixed(2)),
-      grade: result.value.grade,
-      status: '1',
-      remark: result.value.conclusion
+      companyId,
+      industryCode: currentIndustry.value?.industryCode || form.industry.toUpperCase(),
+      ruleVersion: ruleVersion.value || undefined,
+      clientRequestId: newClientRequestId(),
+      grade: result.value.gradeCode,
+      remark: result.value.conclusion,
+      indicatorScores
     }).then(() => proxy.$modal.msgSuccess('评价结果已保存'))
   })
 }
@@ -326,7 +428,7 @@ function exportReport() {
       <h1>企业社会责任法治评价报告</h1>
       <div class="subtitle">“双碳”目标下企业社会责任的法治评价</div>
       <table class="summary"><tr>
-        <td><span>企业名称</span><strong>${escapeHtml(form.companyName)}</strong></td>
+        <td><span>企业名称</span><strong>${escapeHtml(currentEnterprise.value?.enterpriseName || '')}</strong></td>
         <td><span>所属行业</span><strong>${escapeHtml(currentIndustryName.value)}</strong></td>
         <td><span>评价日期</span><strong>${escapeHtml(form.evaluationDate)}</strong></td>
         <td><span>评价等级</span><strong>${escapeHtml(result.value.grade)}</strong></td>
@@ -340,7 +442,7 @@ function exportReport() {
       </table>
       <div class="report-footer">生成时间：${new Date().toLocaleString('zh-CN')}</div>
     </body></html>`
-    const safeCompanyName = String(form.companyName).replace(/[\\/:*?"<>|]/g, '')
+    const safeCompanyName = String(currentEnterprise.value?.enterpriseName || '企业').replace(/[\\/:*?"<>|]/g, '')
     const url = URL.createObjectURL(new Blob(['\ufeff' + content], { type: 'application/msword;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
@@ -354,9 +456,19 @@ function resetAssessment() {
   Object.keys(scoreInputs).forEach(key => { scoreInputs[key] = '0' })
   Object.keys(scoreErrors).forEach(key => delete scoreErrors[key])
 }
+
+onMounted(() => {
+  loadIndustryOptions()
+  loadEnterprises()
+})
 </script>
 
 <style scoped>
+.enterprise-option-code {
+  margin-left: 12px;
+  color: #89949b;
+  font-size: 12px;
+}
 .mb16 { margin-bottom: 16px; }
 .primary-grid { align-items: stretch; }
 .score-card {

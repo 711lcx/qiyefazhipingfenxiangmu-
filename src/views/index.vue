@@ -39,23 +39,22 @@
             </div>
           </template>
           <el-table v-loading="loading" :data="recentRecords" :show-header="true">
-            <el-table-column prop="companyName" label="企业名称" min-width="150" />
-            <el-table-column prop="evaluationType" label="评价类型" min-width="150" />
-            <el-table-column prop="evaluationPeriod" label="评价周期" width="110" />
+            <el-table-column prop="enterpriseName" label="企业名称" min-width="150" />
+            <el-table-column prop="industryName" label="行业" width="130" />
             <el-table-column label="综合得分" width="100" align="center">
               <template #default="scope">
-                <span class="score-value">{{ scope.row.score ?? '—' }}</span>
+                <span class="score-value">{{ scope.row.totalScore ?? '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="100" align="center">
+            <el-table-column prop="gradeName" label="等级" width="110" align="center">
               <template #default="scope">
-                <el-tag :type="scope.row.status === '1' ? 'success' : 'warning'" effect="plain">
-                  {{ scope.row.status === '1' ? '已完成' : '待评价' }}
-                </el-tag>
+                <span>{{ scope.row.gradeName || '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="grade" label="等级" width="90" align="center">
-              <template #default="scope">{{ scope.row.grade || '—' }}</template>
+            <el-table-column prop="evaluationDate" label="评价日期" width="170" align="center">
+              <template #default="scope">
+                <span>{{ scope.row.evaluationDate || '—' }}</span>
+              </template>
             </el-table-column>
           </el-table>
         </el-card>
@@ -81,7 +80,7 @@
             <span><strong>评分记录</strong><small>查询、修改和导出评价结果</small></span>
             <el-icon class="shortcut-arrow"><ArrowRight /></el-icon>
           </button>
-          <button class="shortcut-item" type="button" @click="goUsers">
+          <button v-if="isAdmin" class="shortcut-item" type="button" @click="goUsers">
             <span class="shortcut-mark orange"><el-icon><User /></el-icon></span>
             <span><strong>用户与权限</strong><small>维护企业用户、专家和管理员</small></span>
             <el-icon class="shortcut-arrow"><ArrowRight /></el-icon>
@@ -94,15 +93,21 @@
 
 <script setup name="Index">
 import { listEvaluationRecord } from '@/api/evaluation/record'
+import { getDashboardStatistics } from '@/api/evaluation/dashboard'
+import useUserStore from '@/store/modules/user'
 
 const router = useRouter()
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.isAdmin)
 const loading = ref(true)
 const recordList = ref([])
+const dashboardData = ref(null)
 
-const completedCount = computed(() => recordList.value.filter(item => item.status === '1').length)
-const pendingCount = computed(() => recordList.value.filter(item => item.status !== '1').length)
-const enterpriseCount = computed(() => new Set(recordList.value.map(item => item.companyName)).size)
+const completedCount = computed(() => dashboardData.value?.completedCount ?? recordList.value.filter(item => item.status === '1').length)
+const pendingCount = computed(() => dashboardData.value?.pendingCount ?? recordList.value.filter(item => item.status !== '1').length)
+const enterpriseCount = computed(() => dashboardData.value?.enterpriseCount ?? new Set(recordList.value.map(item => item.companyName)).size)
 const averageScore = computed(() => {
+  if (dashboardData.value?.averageScore !== undefined) return dashboardData.value.averageScore
   const scores = recordList.value.map(item => Number(item.score)).filter(score => !Number.isNaN(score) && score > 0)
   if (!scores.length) return '—'
   return (scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(1)
@@ -115,7 +120,7 @@ const metrics = computed(() => [
   { label: '平均综合得分', value: averageScore.value, icon: 'TrendCharts', tone: 'blue' }
 ])
 
-const recentRecords = computed(() => recordList.value.slice(0, 5))
+const recentRecords = computed(() => dashboardData.value?.recentRecords || recordList.value.slice(0, 5))
 
 function goAssessment() {
   router.push('/evaluation/assessment')
@@ -130,17 +135,25 @@ function goUsers() {
 }
 
 function getList() {
-  loading.value = true
-  listEvaluationRecord({ pageNum: 1, pageSize: 10 })
-    .then(response => {
-      recordList.value = response.rows || []
-    })
-    .finally(() => {
-      loading.value = false
-    })
+  return listEvaluationRecord({ pageNum: 1, pageSize: 10 }).then(response => {
+    recordList.value = response.rows || []
+  })
 }
 
-getList()
+function getDashboardData() {
+  return getDashboardStatistics().then(response => {
+    dashboardData.value = response.data || null
+  }).catch(() => {
+    dashboardData.value = null
+  })
+}
+
+onMounted(() => {
+  loading.value = true
+  Promise.allSettled([getDashboardData(), getList()]).finally(() => {
+    loading.value = false
+  })
+})
 </script>
 
 <style lang="scss" scoped>

@@ -2,13 +2,10 @@
   <div class="legal-login-page">
     <section class="login-visual" aria-label="“双碳”目标下企业社会责任的法治评价系统介绍">
       <div class="brand-row">
-        <svg class="brand-emblem" viewBox="0 0 32 32" aria-hidden="true">
-          <rect x="1" y="1" width="30" height="30" rx="9" fill="#426f8f" />
-          <path d="M16 5.5l2.35 8.15L26.5 16l-8.15 2.35L16 26.5l-2.35-8.15L5.5 16l8.15-2.35L16 5.5z" fill="#f8ead7" />
-        </svg>
+        <img class="brand-emblem" :src="logoUrl" alt="系统标志" />
         <div class="brand-copy">
           <span class="brand-name">“双碳”目标下企业社会责任的法治评价系统</span>
-          <span class="brand-subtitle">企业社会责任法治评价工作台</span>
+          <span class="brand-subtitle">      企业社会责任法治评价工作台</span>
         </div>
       </div>
 
@@ -74,7 +71,7 @@
     </section>
 
     <main class="login-panel">
-      <div class="form-container">
+      <div v-if="!isRegisterMode" class="form-container">
         <div class="sparkle-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
             <path d="M12 2l1.5 7H10.5L12 2z" fill="#2e3e47" />
@@ -164,7 +161,7 @@
 
           <div class="form-options">
             <el-checkbox v-model="loginForm.rememberMe" class="remember-checkbox">记住密码</el-checkbox>
-            <span class="security-note">30 天内免登录</span>
+            <button type="button" class="security-note register-toggle" @click="switchToRegister">新用户注册</button>
           </div>
 
           <div v-if="errorMessage" class="error-msg" role="alert" aria-live="polite">
@@ -191,15 +188,154 @@
           <span>Copyright © {{ currentYear }}</span>
         </footer>
       </div>
+
+      <div v-else class="form-container register-form-container">
+        <header class="form-header">
+          <h1>企业用户注册</h1>
+          <p>注册时填写企业名称和社会信用代码，提交后锁定企业</p>
+        </header>
+
+        <el-form
+          ref="registerRef"
+          :model="registerForm"
+          :rules="registerRules"
+          class="login-form"
+          hide-required-asterisk
+        >
+          <div class="form-group">
+            <label class="field-label" for="registerUsername">账号</label>
+            <el-form-item prop="username" class="login-field">
+              <el-input
+                id="registerUsername"
+                v-model="registerForm.username"
+                size="large"
+                autocomplete="username"
+                placeholder="请输入账号"
+                @keyup.enter="handleRegister"
+              />
+            </el-form-item>
+          </div>
+
+          <div class="form-group">
+            <label class="field-label" for="registerNickName">昵称</label>
+            <el-form-item prop="nickName" class="login-field">
+              <el-input
+                id="registerNickName"
+                v-model="registerForm.nickName"
+                size="large"
+                maxlength="30"
+                placeholder="请输入昵称"
+                @keyup.enter="handleRegister"
+              />
+            </el-form-item>
+          </div>
+
+          <div class="form-group">
+            <label class="field-label" for="registerPassword">密码</label>
+            <div class="password-wrap">
+              <el-form-item prop="password" class="login-field">
+                <el-input
+                  id="registerPassword"
+                  v-model="registerForm.password"
+                  :type="showRegisterPassword ? 'text' : 'password'"
+                  size="large"
+                  autocomplete="new-password"
+                  placeholder="请输入密码"
+                  @keyup.enter="handleRegister"
+                />
+              </el-form-item>
+              <button
+                class="toggle-password"
+                type="button"
+                :aria-label="showRegisterPassword ? '隐藏密码' : '显示密码'"
+                @mousedown.prevent
+                @click="showRegisterPassword = !showRegisterPassword"
+              >
+                <el-icon :size="20"><Hide v-if="showRegisterPassword" /><View v-else /></el-icon>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="field-label" for="registerCompany">企业名称</label>
+            <el-form-item prop="companyName" class="login-field">
+              <el-input
+                id="registerCompany"
+                v-model="registerForm.companyName"
+                size="large"
+                placeholder="请输入企业名称"
+                @keyup.enter="handleRegister"
+              />
+            </el-form-item>
+          </div>
+
+          <div class="form-group">
+            <label class="field-label" for="registerSocialCode">社会信用代码</label>
+            <el-form-item prop="socialCreditCode" class="login-field">
+              <el-input
+                id="registerSocialCode"
+                v-model="registerForm.socialCreditCode"
+                size="large"
+                maxlength="30"
+                placeholder="请输入社会信用代码"
+                @keyup.enter="handleRegister"
+              />
+            </el-form-item>
+          </div>
+
+          <div v-if="registerCaptchaEnabled" class="form-group">
+            <label class="field-label" for="registerCode">验证码</label>
+            <div class="captcha-row">
+              <el-form-item prop="code" class="login-field captcha-field">
+                <el-input
+                  id="registerCode"
+                  v-model="registerForm.code"
+                  size="large"
+                  autocomplete="off"
+                  placeholder="请输入验证码"
+                  @keyup.enter="handleRegister"
+                />
+              </el-form-item>
+              <button class="login-code" type="button" title="点击刷新验证码" @click="getRegisterCode">
+                <img v-if="registerCodeUrl" :src="registerCodeUrl" alt="验证码" />
+                <span v-else>刷新</span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="registerErrorMessage" class="error-msg" role="alert" aria-live="polite">
+            {{ registerErrorMessage }}
+          </div>
+
+          <button
+            class="btn-login"
+            type="button"
+            :disabled="registerLoading"
+            @click="handleRegister"
+          >
+            <span class="btn-text">{{ registerLoading ? '正在注册...' : '注 册' }}</span>
+            <span class="btn-hover-content" aria-hidden="true">
+              <span>提交注册</span>
+              <el-icon :size="16"><ArrowRight /></el-icon>
+            </span>
+          </button>
+        </el-form>
+
+        <footer class="login-footer">
+          <button type="button" class="security-note register-toggle" @click="switchToLogin">已有账号，返回登录</button>
+          <span>Copyright © {{ currentYear }}</span>
+        </footer>
+      </div>
     </main>
   </div>
 </template>
 
 <script setup name="Login">
-import { getCodeImg } from "@/api/login";
+import { getCodeImg, register } from "@/api/login";
 import Cookies from "js-cookie";
 import { encrypt, decrypt } from "@/utils/jsencrypt";
 import useUserStore from "@/store/modules/user";
+import logoUrl from "@/assets/images/logo.png";
 
 const userStore = useUserStore();
 const route = useRoute();
@@ -229,6 +365,30 @@ const showPassword = ref(false);
 const errorMessage = ref("");
 const isLoginError = ref(false);
 const isShaking = ref(false);
+
+const isRegisterMode = ref(false);
+const showRegisterPassword = ref(false);
+const registerLoading = ref(false);
+const registerErrorMessage = ref("");
+const registerCaptchaEnabled = ref(true);
+const registerCodeUrl = ref("");
+const registerForm = ref({
+  username: "",
+  nickName: "",
+  password: "",
+  code: "",
+  uuid: "",
+  companyName: "",
+  socialCreditCode: ""
+});
+const registerRules = {
+  username: [{ required: true, trigger: "blur", message: "请输入账号" }],
+  nickName: [{ required: true, trigger: "blur", message: "请输入昵称" }],
+  password: [{ required: true, trigger: "blur", message: "请输入密码" }],
+  code: [{ required: true, trigger: "change", message: "请输入验证码" }],
+  companyName: [{ required: true, trigger: "blur", message: "请输入企业名称" }],
+  socialCreditCode: [{ required: true, trigger: "blur", message: "请输入社会信用代码" }]
+};
 
 const isTyping = ref(false);
 const isPasswordFocused = ref(false);
@@ -662,11 +822,69 @@ function handleLogin() {
   });
 }
 
+function switchToRegister() {
+  isRegisterMode.value = true;
+  registerErrorMessage.value = "";
+  getRegisterCode();
+}
+
+function switchToLogin() {
+  isRegisterMode.value = false;
+  registerErrorMessage.value = "";
+}
+
+function getRegisterCode() {
+  getCodeImg().then((response) => {
+    registerCaptchaEnabled.value = response.captchaEnabled === undefined ? true : response.captchaEnabled;
+    if (registerCaptchaEnabled.value) {
+      registerCodeUrl.value = String(response.img || '').startsWith('data:')
+        ? response.img
+        : "data:image/gif;base64," + response.img;
+      registerForm.value.uuid = response.uuid;
+    }
+  });
+}
+
+function handleRegister() {
+  registerErrorMessage.value = "";
+  proxy.$refs.registerRef.validate((valid) => {
+    if (!valid) {
+      registerErrorMessage.value = "请检查注册信息是否填写完整。";
+      return;
+    }
+    registerLoading.value = true;
+    register({
+      username: registerForm.value.username.trim(),
+      nickName: registerForm.value.nickName,
+      password: registerForm.value.password,
+      code: registerForm.value.code,
+      uuid: registerForm.value.uuid,
+      enterpriseName: registerForm.value.companyName,
+      socialCreditCode: registerForm.value.socialCreditCode
+    }).then(() => {
+      proxy.$modal.msgSuccess("注册成功，请登录");
+      switchToLogin();
+    }).catch((error) => {
+      registerErrorMessage.value =
+        typeof error === "string" && error !== "error"
+          ? error
+          : "注册失败，请检查信息后重试。";
+      if (registerCaptchaEnabled.value) {
+        getRegisterCode();
+      }
+    }).finally(() => {
+      registerLoading.value = false;
+    });
+  });
+}
+
 function getCode() {
   getCodeImg().then((response) => {
     captchaEnabled.value = response.captchaEnabled === undefined ? true : response.captchaEnabled;
     if (captchaEnabled.value) {
-      codeUrl.value = "data:image/gif;base64," + response.img;
+      codeUrl.value = String(response.img || '').startsWith('data:')
+        ? response.img
+        : "data:image/gif;base64," + response.img;
       loginForm.value.uuid = response.uuid;
     }
   });
@@ -736,7 +954,8 @@ getCookie();
   width: 44px;
   height: 44px;
   flex: none;
-  filter: drop-shadow(0 4px 10px rgba(49, 35, 73, 0.12));
+  object-fit: contain;
+  mix-blend-mode: multiply;
 }
 
 .brand-copy {
@@ -757,6 +976,7 @@ getCookie();
   color: #64747d;
   font-size: 13px;
   line-height: 1.3;
+  margin-left: 20px;
 }
 
 .characters-wrapper {
@@ -1041,6 +1261,36 @@ getCookie();
   font-size: 15px;
 }
 
+.login-field :deep(.el-select__wrapper) {
+  min-height: 47px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-bottom: 1.5px solid #e0e0e0;
+  transition: border-color 0.25s ease;
+}
+
+.login-field :deep(.el-select__wrapper:hover) {
+  box-shadow: none;
+  border-bottom-color: #bdb4cb;
+}
+
+.login-field :deep(.el-select__wrapper.is-focused) {
+  box-shadow: none;
+  border-bottom-color: var(--accent);
+}
+
+.login-field :deep(.el-select__placeholder) {
+  color: #c9c9ce;
+  font-size: 15px;
+}
+
+.login-field :deep(.el-select__selected-item) {
+  color: var(--ink);
+  font-size: 15px;
+}
+
 .login-field :deep(.el-input__inner::placeholder) {
   color: #c9c9ce;
 }
@@ -1153,6 +1403,19 @@ getCookie();
 .security-note {
   color: #9a96a0;
   font-size: 12px;
+}
+
+.register-toggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #9a96a0;
+  font-size: 12px;
+}
+
+.register-toggle:hover {
+  color: var(--accent);
 }
 
 .error-msg {

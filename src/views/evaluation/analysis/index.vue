@@ -3,11 +3,15 @@
     <section class="analysis-toolbar">
       <el-form :model="form" class="analysis-form">
         <el-form-item label="企业名称">
-          <el-input v-model="form.companyName" :disabled="isEnterprise" placeholder="请输入企业名称" clearable @keyup.enter="handleSearch" />
+          <el-select v-model="form.enterpriseId" placeholder="请选择企业" clearable>
+            <el-option v-for="item in enterpriseOptions" :key="item.enterpriseId" :label="item.enterpriseName" :value="item.enterpriseId">
+              <span>{{ item.enterpriseName }}</span>
+            </el-option>
+          </el-select>
         </el-form-item>
         <el-form-item label="所属行业">
-          <el-select v-model="form.industry" placeholder="请选择行业" clearable @change="clearAnalysis">
-            <el-option v-for="item in industries" :key="item.value" :label="item.label" :value="item.value" />
+          <el-select v-model="form.industryCode" placeholder="请选择行业" clearable @change="clearAnalysis">
+            <el-option v-for="item in industryOptions" :key="item.industryCode" :label="item.label" :value="item.industryCode" />
           </el-select>
         </el-form-item>
         <el-form-item label="评价日期">
@@ -37,7 +41,6 @@
           <div class="company-summary">
             <div class="summary-heading">
               <span class="summary-label">分析对象</span>
-              <el-tag v-if="USE_MOCK_ANALYSIS" size="small" effect="plain" class="mock-tag">模拟数据</el-tag>
             </div>
             <h2>{{ analysisData.companyName }}</h2>
             <p>{{ analysisData.industryName }} · {{ analysisData.evaluationDate }}</p>
@@ -137,30 +140,55 @@
 
 <script setup name="EvaluationAnalysis">
 import { getEvaluationAnalysis } from '@/api/evaluation/analysis'
-import { industries } from '../assessment/indicator-config'
+import { listEnterprise } from '@/api/evaluation/enterprise'
+import { listIndustry } from '@/api/evaluation/industry'
 import ScoreRadarChart from './ScoreRadarChart.vue'
-import { buildMockAnalysisData } from './mock-analysis-data'
 import useUserStore from '@/store/modules/user'
 
 const { proxy } = getCurrentInstance()
 const userStore = useUserStore()
 const isEnterprise = computed(() => userStore.isEnterprise)
 
-// ===== 模拟数据预览开关：接入后端后改为 false，即可恢复接口请求 =====
-const USE_MOCK_ANALYSIS = true
-const MOCK_FORM = {
-  companyName: '示例科技有限公司',
-  industry: 'manufacturing',
-  evaluationDate: '2026-10-15'
-}
-
 const form = reactive({
-  companyName: userStore.isEnterprise ? userStore.companyName : (USE_MOCK_ANALYSIS ? MOCK_FORM.companyName : ''),
-  industry: USE_MOCK_ANALYSIS ? MOCK_FORM.industry : '',
-  evaluationDate: USE_MOCK_ANALYSIS ? MOCK_FORM.evaluationDate : ''
+  enterpriseId: userStore.companyId || '',
+  industryCode: '',
+  evaluationDate: ''
 })
+const enterpriseOptions = ref([])
+const industryOptions = ref([])
+const currentEnterprise = computed(() => enterpriseOptions.value.find(item => String(item.enterpriseId) === String(form.enterpriseId)))
 const loading = ref(false)
 const analysisData = ref(null)
+
+function normalizeEnterpriseList(list) {
+  return (list || []).map(item => ({
+    enterpriseId: item.enterpriseId ?? item.companyId ?? item.id,
+    enterpriseName: item.enterpriseName ?? item.companyName ?? item.name,
+    socialCreditCode: item.socialCreditCode || ''
+  })).filter(item => item.enterpriseId);
+}
+
+function loadEnterprises() {
+  return listEnterprise({ pageNum: 1, pageSize: 100 }).then(response => {
+    const list = normalizeEnterpriseList(response.rows || response.data);
+    enterpriseOptions.value = list;
+    const preferredId = userStore.companyId || form.enterpriseId;
+    const selected = list.find(item => String(item.enterpriseId) === String(preferredId)) || list[0];
+    if (selected && !form.enterpriseId) {
+      form.enterpriseId = selected.enterpriseId;
+    }
+  });
+}
+
+function loadIndustryOptions() {
+  return listIndustry().then(response => {
+    const list = (response.data || response.rows || []).map(item => ({
+      industryCode: String(item.industryCode || '').toUpperCase(),
+      label: item.industryName || ''
+    })).filter(item => item.industryCode && item.label);
+    if (list.length) industryOptions.value = list;
+  });
+}
 
 const hasAnalysisData = computed(() => Boolean(analysisData.value?.primaryScores?.length))
 const primaryScores = computed(() => analysisData.value?.primaryScores || [])
@@ -192,29 +220,20 @@ const scoreRows = computed(() => {
 })
 
 function handleSearch() {
-  const companyName = isEnterprise.value ? userStore.companyName : form.companyName.trim()
+  const companyName = currentEnterprise.value?.enterpriseName || ''
   if (!companyName) {
-    proxy.$modal.msgWarning(isEnterprise.value ? '当前账号未绑定企业' : '请输入企业名称')
+    proxy.$modal.msgWarning('请选择企业')
     return
   }
-  if (!form.industry) {
+  if (!form.industryCode) {
     proxy.$modal.msgWarning('请选择所属行业')
-    return
-  }
-
-  if (USE_MOCK_ANALYSIS) {
-    analysisData.value = buildMockAnalysisData({
-      companyName,
-      industry: form.industry,
-      evaluationDate: form.evaluationDate || undefined
-    })
     return
   }
 
   loading.value = true
   getEvaluationAnalysis({
     companyName,
-    industry: form.industry,
+    industryCode: form.industryCode,
     evaluationDate: form.evaluationDate || undefined
   }).then(response => {
     analysisData.value = response.data || null
@@ -229,8 +248,8 @@ function handleSearch() {
 }
 
 function handleReset() {
-  form.companyName = isEnterprise.value ? userStore.companyName : ''
-  form.industry = ''
+  form.enterpriseId = userStore.companyId || ''
+  form.industryCode = ''
   form.evaluationDate = ''
   clearAnalysis()
 }
@@ -240,12 +259,7 @@ function clearAnalysis() {
 }
 
 function gradeTagType(grade) {
-  return {
-    '优秀': 'success',
-    '达标': 'primary',
-    '基本达标': 'warning',
-    '不达标': 'danger'
-  }[grade] || 'info'
+  return grade ? 'primary' : 'info'
 }
 
 function scoreTone(score) {
@@ -266,13 +280,16 @@ function mergeScoreRows({ row, columnIndex }) {
 }
 
 onMounted(() => {
-  if (USE_MOCK_ANALYSIS) {
-    handleSearch()
-  }
+  Promise.allSettled([loadEnterprises(), loadIndustryOptions()])
 })
 </script>
 
 <style lang="scss" scoped>
+.enterprise-option-code {
+  margin-left: 12px;
+  color: #8a949b;
+  font-size: 12px;
+}
 .analysis-page {
   min-height: 100%;
   background: #f5f7f8;
@@ -331,46 +348,40 @@ onMounted(() => {
   min-height: 420px;
 }
 
-.analysis-panel,
-.analysis-empty {
-  border: 1px solid #e4eaee;
-  border-radius: 8px;
-  background:
-    linear-gradient(180deg, rgba(66, 111, 143, 0.025), transparent 45%),
-    #fffefa;
-}
-
 .analysis-empty {
   display: flex;
-  min-height: 420px;
+  min-height: 440px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
+  border: 1px dashed #d6e0e6;
+  border-radius: 12px;
+  background: #fff;
 }
 
 .empty-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 58px;
-  height: 58px;
-  border-radius: 12px;
-  background: #eaf0f5;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: #f0f5f8;
   color: #426f8f;
 }
 
 .analysis-empty h3 {
-  margin: 16px 0 0;
-  color: #2e3e47;
-  font-size: 17px;
+  margin: 22px 0 0;
+  color: #33454e;
+  font-size: 20px;
   font-weight: 600;
 }
 
 .analysis-empty p {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
   color: #8a949b;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .analysis-summary {
@@ -396,15 +407,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.mock-tag {
-  height: 20px;
-  padding: 0 8px;
-  border-color: #ddc9ad;
-  background: #fbf6ee;
-  color: #9b7b56;
-  font-size: 11px;
 }
 
 .company-summary h2 {

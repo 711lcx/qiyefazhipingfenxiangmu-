@@ -35,6 +35,18 @@ export function logout() {
   })
 }
 
+// 企业用户注册
+export function register(data) {
+  return request({
+    url: '/register',
+    headers: {
+      isToken: false
+    },
+    method: 'post',
+    data
+  })
+}
+
 // 获取验证码
 export function getCodeImg() {
   return request({

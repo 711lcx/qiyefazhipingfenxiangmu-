@@ -12,13 +12,17 @@ const useUserStore = defineStore(
       avatar: '',
       companyId: '',
       companyName: '',
+      socialCreditCode: '',
+      industry: '',
+      industryName: '',
       roles: [],
       permissions: []
     }),
     getters: {
       isAdmin: (state) => state.roles.includes('admin'),
       isExpert: (state) => state.roles.includes('expert') && !state.roles.includes('admin'),
-      isEnterprise: (state) => state.roles.includes('enterprise') && !state.roles.includes('admin')
+      isEnterprise: (state) => state.roles.includes('enterprise') && !state.roles.includes('admin'),
+      needsCompanyProfile: (state) => state.roles.includes('enterprise') && !state.roles.includes('admin') && (!state.companyName || !state.socialCreditCode)
     },
     actions: {
       // 登录
@@ -48,13 +52,25 @@ const useUserStore = defineStore(
               this.roles = res.roles
               this.permissions = res.permissions
             } else {
-              this.roles = ['ROLE_DEFAULT']
+              const roleType = String(user.roleType || '').toLowerCase()
+              const roleMap = {
+                admin: 'admin',
+                administrator: 'admin',
+                expert: 'expert',
+                enterprise: 'enterprise',
+                company: 'enterprise'
+              }
+              const role = roleMap[roleType] || 'ROLE_DEFAULT'
+              this.roles = role === 'ROLE_DEFAULT' ? ['ROLE_DEFAULT'] : [role]
             }
             this.id = user.userId
             this.name = user.userName
             this.avatar = avatar
-            this.companyId = user.companyId || ''
+            this.companyId = user.enterpriseId || user.companyId || ''
             this.companyName = user.companyName || ''
+            this.socialCreditCode = user.socialCreditCode || ''
+            this.industry = user.industry || ''
+            this.industryName = user.industryName || ''
             resolve(res)
           }).catch(error => {
             reject(error)
@@ -70,6 +86,9 @@ const useUserStore = defineStore(
             this.permissions = []
             this.companyId = ''
             this.companyName = ''
+            this.socialCreditCode = ''
+            this.industry = ''
+            this.industryName = ''
             removeToken()
             resolve()
           }).catch(error => {

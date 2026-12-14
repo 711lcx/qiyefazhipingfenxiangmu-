@@ -61,18 +61,25 @@ const usePermissionStore = defineStore(
 // 按角色过滤菜单：系统管理仅管理员可见
 export function filterMenusByRole(routes = [], roles = []) {
   const admin = canManageSystem(roles)
-  const result = []
-  routes.forEach(route => {
-    const isSystemRoute = route.name === 'System' || String(route.path || '').replace(/^\/+/, '') === 'system'
-    if (!admin && isSystemRoute) return
-    const next = { ...route }
-    if (Array.isArray(next.children) && next.children.length) {
-      next.children = filterMenusByRole(next.children, roles)
-      if (!next.children.length) return
-    }
-    result.push(next)
-  })
-  return result
+  return routes
+    .filter(route => {
+      const routePath = String(route.path || '').replace(/^\/+/, '')
+      return ['evaluation', 'system'].includes(routePath) || ['Evaluation', 'System'].includes(route.name)
+    })
+    .map(route => {
+      const routePath = String(route.path || '').replace(/^\/+/, '')
+      const isSystemRoute = route.name === 'System' || routePath === 'system'
+      if (isSystemRoute && !admin) return null
+      const next = { ...route }
+      if (isSystemRoute && Array.isArray(next.children)) {
+        next.children = next.children.filter(child => {
+          return child.path === 'user' || child.name === 'User' || String(child.component || '').includes('system/user/index')
+        })
+      }
+      return next
+    })
+    .filter(Boolean)
+    .filter(route => !Array.isArray(route.children) || route.children.length > 0)
 }
 
 // 遍历后台传来的路由字符串，转换为组件对象
