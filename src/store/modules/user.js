@@ -1,3 +1,4 @@
+import { isAdmin, isExpert, isEnterprise } from '@/utils/evaluation-role'
 import { login, logout, getInfo } from '@/api/login'
 import { getToken, setToken, removeToken } from '@/utils/auth'
 import defAva from '@/assets/images/profile.jpg'
@@ -19,10 +20,10 @@ const useUserStore = defineStore(
       permissions: []
     }),
     getters: {
-      isAdmin: (state) => state.roles.includes('admin'),
-      isExpert: (state) => state.roles.includes('expert') && !state.roles.includes('admin'),
-      isEnterprise: (state) => state.roles.includes('enterprise') && !state.roles.includes('admin'),
-      needsCompanyProfile: (state) => state.roles.includes('enterprise') && !state.roles.includes('admin') && (!state.companyName || !state.socialCreditCode)
+      isAdmin: (state) => isAdmin(state.roles),
+      isExpert: (state) => isExpert(state.roles),
+      isEnterprise: (state) => isEnterprise(state.roles),
+      needsCompanyProfile: (state) => !state.roles.includes('csr_enterprise') && state.roles.includes('enterprise') && !state.roles.includes('admin') && (!state.companyName || !state.socialCreditCode)
     },
     actions: {
       // 登录

@@ -276,7 +276,7 @@
                 id="registerSocialCode"
                 v-model="registerForm.socialCreditCode"
                 size="large"
-                maxlength="30"
+                maxlength="18"
                 placeholder="请输入社会信用代码"
                 @keyup.enter="handleRegister"
               />
@@ -387,7 +387,10 @@ const registerRules = {
   password: [{ required: true, trigger: "blur", message: "请输入密码" }],
   code: [{ required: true, trigger: "change", message: "请输入验证码" }],
   companyName: [{ required: true, trigger: "blur", message: "请输入企业名称" }],
-  socialCreditCode: [{ required: true, trigger: "blur", message: "请输入社会信用代码" }]
+  socialCreditCode: [
+    { required: true, trigger: "blur", message: "请输入社会信用代码" },
+    { pattern: /^[0-9A-Z]{18}$/i, trigger: "blur", message: "社会信用代码必须为 18 位" }
+  ]
 };
 
 const isTyping = ref(false);
@@ -859,7 +862,7 @@ function handleRegister() {
       password: registerForm.value.password,
       code: registerForm.value.code,
       uuid: registerForm.value.uuid,
-      enterpriseName: registerForm.value.companyName,
+      companyName: registerForm.value.companyName,
       socialCreditCode: registerForm.value.socialCreditCode
     }).then(() => {
       proxy.$modal.msgSuccess("注册成功，请登录");

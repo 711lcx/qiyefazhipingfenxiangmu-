@@ -7,15 +7,15 @@ export function hasRole(roles = [], role) {
 }
 
 export function isAdmin(roles = []) {
-  return hasRole(roles, ROLE_ADMIN)
+  return (hasRole(roles, ROLE_ADMIN) || hasRole(roles, 'csr_admin'))
 }
 
 export function isExpert(roles = []) {
-  return hasRole(roles, ROLE_EXPERT) && !isAdmin(roles)
+  return (hasRole(roles, ROLE_EXPERT) || hasRole(roles, 'csr_expert')) && !isAdmin(roles)
 }
 
 export function isEnterprise(roles = []) {
-  return hasRole(roles, ROLE_ENTERPRISE) && !isAdmin(roles)
+  return (hasRole(roles, ROLE_ENTERPRISE) || hasRole(roles, 'csr_enterprise')) && !isAdmin(roles)
 }
 
 export function canManageSystem(roles = []) {

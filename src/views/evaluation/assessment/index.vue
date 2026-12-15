@@ -5,7 +5,7 @@
       <el-form ref="assessmentRef" :model="form" :rules="rules" label-width="90px" :inline="true">
         <el-form-item label="企业名称" prop="enterpriseId"><el-select v-model="form.enterpriseId" placeholder="请选择企业" style="width: 260px"><el-option v-for="enterprise in enterpriseOptions" :key="enterprise.enterpriseId" :label="enterprise.enterpriseName" :value="enterprise.enterpriseId"><span>{{ enterprise.enterpriseName }}</span><small class="enterprise-option-code">{{ enterprise.socialCreditCode }}</small></el-option></el-select></el-form-item>
         <el-form-item label="所属行业" prop="industry"><el-select v-model="form.industry" placeholder="请选择行业" style="width: 200px" @change="loadIndicators"><el-option v-for="industry in industryOptions" :key="industry.value" :label="industry.label" :value="industry.value" /></el-select></el-form-item>
-        <el-form-item label="评价日期"><el-date-picker v-model="form.evaluationDate" type="date" value-format="YYYY-MM-DD" style="width: 180px" /></el-form-item>
+        <el-form-item label="评价日期"><el-date-picker v-model="form.evaluationDate" type="date" value-format="YYYY-MM-DD" :disabled-date="disableFutureDate" style="width: 180px" /></el-form-item>
       </el-form>
       <el-alert title="指标体系与权重依据《企业社会责任法治评价实施指南》配置。三级指标按 0 至 100 分录入，系统按权重逐级汇总。" type="info" :closable="false" show-icon />
     </el-card>
@@ -130,7 +130,6 @@ const scoreErrors = reactive({})
 const SCORE_PATTERN = /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/
 const industryOptions = ref(industries)
 const enterpriseOptions = ref([])
-const gradeRules = ref([])
 const ruleVersion = ref('')
 const currentIndustryName = computed(() => industryOptions.value.find(item => item.value === form.industry)?.label || '未选择')
 const currentEnterprise = computed(() => enterpriseOptions.value.find(item => String(item.enterpriseId) === String(form.enterpriseId)))
@@ -139,6 +138,19 @@ const currentIndustry = computed(() => industryOptions.value.find(item => item.v
 function newClientRequestId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+function todayString() {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
+function disableFutureDate(date) {
+  const today = new Date()
+  today.setHours(23, 59, 59, 999)
+  return date.getTime() > today.getTime()
 }
 
 function resetScoreState() {
@@ -164,13 +176,15 @@ function normalizeIndustryCode(code) {
 
 function normalizeIndicatorNodes(nodes, parentWeight = 1) {
   return (nodes || []).map(node => {
-    const weight = Number(node.weight ?? node.localWeight ?? 0)
+    // 后端节点返回的是父级内权重，逐级换算成用于总分计算的绝对权重。
+    const relativeWeight = Number(node.weight ?? node.localWeight ?? 0)
+    const weight = relativeWeight * parentWeight
     const children = Array.isArray(node.children) ? node.children : (Array.isArray(node.nodes) ? node.nodes : [])
     return {
       ...node,
       id: node.id ?? node.indicatorId ?? node.name,
       weight,
-      relativeWeight: weight && parentWeight ? weight / parentWeight : 0,
+      relativeWeight,
       children: normalizeIndicatorNodes(children, weight || 1)
     }
   })
@@ -223,7 +237,6 @@ async function loadIndicators() {
     const industryCode = currentIndustry.value?.industryCode || form.industry.toUpperCase()
     const ruleResponse = await getCurrentRule(industryCode)
     ruleVersion.value = ruleResponse.data?.ruleVersion || ''
-    gradeRules.value = ruleResponse.data?.gradeRules || []
     const treeResponse = await getIndicatorTree(industryCode, ruleVersion.value)
     const nodes = treeResponse.data?.nodes
     if (Array.isArray(nodes) && nodes.length) {
@@ -255,11 +268,15 @@ function numericScore(itemId) {
 }
 
 function scoreSecondary(secondary) {
-  return secondary.children.reduce((total, leaf) => total + numericScore(leaf.id) * leaf.relativeWeight, 0)
+  return round2(secondary.children.reduce((total, leaf) => total + numericScore(leaf.id) * leaf.relativeWeight, 0))
 }
 
 function scorePrimary(primary) {
-  return primary.children.reduce((total, secondary) => total + scoreSecondary(secondary) * secondary.relativeWeight, 0)
+  return round2(primary.children.reduce((total, secondary) => total + scoreSecondary(secondary) * secondary.relativeWeight, 0))
+}
+
+function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100
 }
 
 function setScoreError(row, message) {
@@ -318,11 +335,13 @@ const primarySections = computed(() => indicatorTree.value.map((primary, index) 
   rows: buildPrimaryRows(primary)
 })))
 const result = computed(() => {
-  const total = primarySections.value.reduce((sum, primary) => sum + primary.score * primary.weight, 0)
-  if (total >= 90) return { total, grade: '优秀', gradeCode: 'A', conclusion: '企业社会责任法治评价表现优秀，建议持续保持并总结经验。', tagType: 'success' }
-  if (total >= 80) return { total, grade: '达标', gradeCode: 'B', conclusion: '企业社会责任法治评价达到要求，建议针对较低维度持续改进。', tagType: 'primary' }
-  if (total >= 60) return { total, grade: '基本达标', gradeCode: 'C', conclusion: '企业社会责任法治评价基本达标，建议制定专项提升计划。', tagType: 'warning' }
-  return { total, grade: '不达标', gradeCode: 'D', conclusion: '企业社会责任法治评价未达标，建议尽快开展问题整改。', tagType: 'danger' }
+  // 使用前端本地权重和等级阈值计算，提交后端后由后端按自身规则对比校验。
+  const total = round2(primarySections.value.reduce((sum, primary) => sum + primary.score * primary.weight, 0))
+  if (total >= 90) return { total, grade: '卓越级', gradeCode: 'A', conclusion: '法治化社会责任管理体系健全，ESG表现卓越，处于行业引领地位；强制指标全部达标，自愿指标表现优异。', tagType: 'success' }
+  if (total >= 80) return { total, grade: '优良级', gradeCode: 'B', conclusion: '法治化社会责任管理较为完善，各项指标表现优良，具备持续改进机制；强制指标全部达标，自愿指标表现良好。', tagType: 'primary' }
+  if (total >= 70) return { total, grade: '良好级', gradeCode: 'C', conclusion: '法治化社会责任管理基本达标，主要指标符合法律法规要求，存在局部优化空间；强制指标全部达标，部分自愿指标有待提升。', tagType: 'primary' }
+  if (total >= 60) return { total, grade: '基础级', gradeCode: 'D', conclusion: '法治化社会责任管理初步建立，满足底线合规要求，需系统性提升；强制指标基本达标，个别存在瑕疵。', tagType: 'warning' }
+  return { total, grade: '改进级', gradeCode: 'E', conclusion: '法治化社会责任管理存在明显短板，合规风险较高，需重点整改；存在强制指标未达标或严重违法情形。', tagType: 'danger' }
 })
 
 function percent(value) { return `${(value * 100).toFixed(0)}%` }
@@ -339,6 +358,10 @@ function saveResult() {
   proxy.$refs.assessmentRef.validate(valid => {
     if (!valid) return
     if (!validateAllScores()) return
+    if (form.evaluationDate && form.evaluationDate > todayString()) {
+      proxy.$modal.msgWarning('评价日期不能晚于今天')
+      return
+    }
     const companyId = form.enterpriseId || userStore.companyId
     if (!companyId) {
       proxy.$modal.msgError('请选择企业后再保存评价')

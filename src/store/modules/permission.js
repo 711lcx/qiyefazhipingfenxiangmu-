@@ -71,6 +71,10 @@ export function filterMenusByRole(routes = [], roles = []) {
       const isSystemRoute = route.name === 'System' || routePath === 'system'
       if (isSystemRoute && !admin) return null
       const next = { ...route }
+      // 真实管理员没有新增评价权限。保留 Mock 预览的完整菜单。
+      if (!isSystemRoute && admin && import.meta.env.VITE_APP_MOCK !== 'true' && Array.isArray(next.children)) {
+        next.children = next.children.filter(child => child.path !== 'assessment')
+      }
       if (isSystemRoute && Array.isArray(next.children)) {
         next.children = next.children.filter(child => {
           return child.path === 'user' || child.name === 'User' || String(child.component || '').includes('system/user/index')

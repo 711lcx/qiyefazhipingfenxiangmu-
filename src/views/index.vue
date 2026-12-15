@@ -7,7 +7,7 @@
         <p>统一管理行业指标、逐级加权评分和评价记录，覆盖制造业、建筑业、物流业、科技服务业、能源化工业与金融业。</p>
       </div>
       <div class="intro-actions">
-        <el-button type="primary" icon="Plus" @click="goAssessment">开展评价</el-button>
+        <el-button type="primary" icon="Plus" v-if="canAssess" @click="goAssessment">开展评价</el-button>
         <el-button icon="Document" @click="goRecord">查看评分记录</el-button>
       </div>
     </section>
@@ -70,7 +70,7 @@
               </div>
             </div>
           </template>
-          <button class="shortcut-item" type="button" @click="goAssessment">
+          <button class="shortcut-item" type="button" v-if="canAssess" @click="goAssessment">
             <span class="shortcut-mark purple"><el-icon><Edit /></el-icon></span>
             <span><strong>开展企业评价</strong><small>选择行业并录入指标得分</small></span>
             <el-icon class="shortcut-arrow"><ArrowRight /></el-icon>
@@ -99,6 +99,7 @@ import useUserStore from '@/store/modules/user'
 const router = useRouter()
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.isAdmin)
+const canAssess = computed(() => import.meta.env.VITE_APP_MOCK === 'true' || !isAdmin.value)
 const loading = ref(true)
 const recordList = ref([])
 const dashboardData = ref(null)
